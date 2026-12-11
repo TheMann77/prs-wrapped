@@ -1,0 +1,1068 @@
+{
+  "year": 2026,
+  "generatedAt": "2026-12-11T11:41:27.800Z",
+  "repos": [
+    "communitiesuk/prsdb-webapp",
+    "communitiesuk/prsdb-infra"
+  ],
+  "totals": {
+    "prs": 1545,
+    "allPrs": 1563,
+    "additions": 549968,
+    "deletions": 204854,
+    "authors": 14,
+    "medianMergeMs": 85197000
+  },
+  "byRepo": {
+    "prsdb-webapp": {
+      "prs": 1388,
+      "additions": 529259,
+      "deletions": 199140,
+      "authors": 14,
+      "medianMergeMs": 86675500
+    },
+    "prsdb-infra": {
+      "prs": 157,
+      "additions": 20709,
+      "deletions": 5714,
+      "authors": 13,
+      "medianMergeMs": 64594000
+    }
+  },
+  "rhythm": {
+    "monthly": [
+      {
+        "month": "Jan",
+        "count": 46
+      },
+      {
+        "month": "Feb",
+        "count": 60
+      },
+      {
+        "month": "Mar",
+        "count": 117
+      },
+      {
+        "month": "Apr",
+        "count": 110
+      },
+      {
+        "month": "May",
+        "count": 97
+      },
+      {
+        "month": "Jun",
+        "count": 124
+      },
+      {
+        "month": "Jul",
+        "count": 128
+      },
+      {
+        "month": "Aug",
+        "count": 144
+      },
+      {
+        "month": "Sep",
+        "count": 120
+      },
+      {
+        "month": "Oct",
+        "count": 173
+      },
+      {
+        "month": "Nov",
+        "count": 284
+      },
+      {
+        "month": "Dec",
+        "count": 142
+      }
+    ],
+    "weekday": [
+      {
+        "day": "Mon",
+        "count": 267
+      },
+      {
+        "day": "Tue",
+        "count": 336
+      },
+      {
+        "day": "Wed",
+        "count": 308
+      },
+      {
+        "day": "Thu",
+        "count": 362
+      },
+      {
+        "day": "Fri",
+        "count": 252
+      },
+      {
+        "day": "Sat",
+        "count": 10
+      },
+      {
+        "day": "Sun",
+        "count": 10
+      }
+    ],
+    "hours": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      6,
+      27,
+      104,
+      174,
+      203,
+      123,
+      75,
+      169,
+      193,
+      210,
+      164,
+      56,
+      10,
+      14,
+      2,
+      6,
+      5
+    ],
+    "busiestMonth": "Nov",
+    "busiestDay": "Thu",
+    "busiestHour": 16,
+    "fridayAfternoonMerges": 98,
+    "afterHours": 37,
+    "weekend": 20,
+    "nightOwl": {
+      "login": "Travis-Softwire",
+      "count": 21
+    }
+  },
+  "biggest": {
+    "repo": "prsdb-webapp",
+    "number": 2516,
+    "title": "PDJB-2207: Add common password deny list",
+    "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2516",
+    "author": "samyou-softwire",
+    "avatar": "https://avatars.githubusercontent.com/u/108681823?u=3117f389df7b2fe254be43c8cfa45044a5ed3e34&v=4",
+    "additions": 99938,
+    "deletions": 6,
+    "changedFiles": 9,
+    "createdAt": "2026-12-02T14:25:50Z",
+    "mergedAt": "2026-12-03T17:49:47Z",
+    "durationMs": 98637000,
+    "tiedWith": 0
+  },
+  "smallest": {
+    "repo": "prsdb-webapp",
+    "number": 1011,
+    "title": "PDJB-none: update to gitignore",
+    "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1011",
+    "author": "Bill-Haigh",
+    "avatar": "https://avatars.githubusercontent.com/u/220914731?v=4",
+    "additions": 1,
+    "deletions": 0,
+    "changedFiles": 1,
+    "createdAt": "2026-02-19T09:35:52Z",
+    "mergedAt": "2026-02-19T10:05:27Z",
+    "durationMs": 1775000,
+    "chars": 20,
+    "tiedWith": 7
+  },
+  "longest": {
+    "repo": "prsdb-webapp",
+    "number": 1015,
+    "title": "PDJB-275: Select property page for Join Property journey",
+    "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1015",
+    "author": "Bill-Haigh",
+    "avatar": "https://avatars.githubusercontent.com/u/220914731?v=4",
+    "additions": 515,
+    "deletions": 69,
+    "changedFiles": 18,
+    "createdAt": "2026-02-20T16:02:42Z",
+    "mergedAt": "2026-03-18T09:46:10Z",
+    "durationMs": 2223808000
+  },
+  "shortest": {
+    "repo": "prsdb-infra",
+    "number": 287,
+    "title": "PDJB-NONE: add some instructions for triggering scheduled tasks for QA",
+    "url": "https://github.com/communitiesuk/prsdb-infra/pull/287",
+    "author": "JasminConterioSW",
+    "avatar": "https://avatars.githubusercontent.com/u/94527115?v=4",
+    "additions": 11,
+    "deletions": 1,
+    "changedFiles": 1,
+    "createdAt": "2026-06-15T13:10:51Z",
+    "mergedAt": "2026-06-15T13:14:49Z",
+    "durationMs": 238000
+  },
+  "topAuthors": [
+    {
+      "login": "samyou-softwire",
+      "count": 280
+    },
+    {
+      "login": "TomHanmer29",
+      "count": 242
+    },
+    {
+      "login": "Travis-Softwire",
+      "count": 201
+    },
+    {
+      "login": "JasminConterioSW",
+      "count": 184
+    },
+    {
+      "login": "Bill-Haigh",
+      "count": 163
+    }
+  ],
+  "reviews": {
+    "total": 4398,
+    "botComments": 509,
+    "prsWithComments": 901,
+    "avgPerPr": 2.846601941747573,
+    "topReviewers": [
+      {
+        "login": "Travis-Softwire",
+        "count": 483
+      },
+      {
+        "login": "TomHanmer29",
+        "count": 294
+      },
+      {
+        "login": "danielledias-MT",
+        "count": 244
+      },
+      {
+        "login": "samyou-softwire",
+        "count": 238
+      },
+      {
+        "login": "JasminConterioSW",
+        "count": 237
+      }
+    ],
+    "topCommenters": [
+      {
+        "login": "Travis-Softwire",
+        "count": 1273
+      },
+      {
+        "login": "samyou-softwire",
+        "count": 969
+      },
+      {
+        "login": "JasminConterioSW",
+        "count": 707
+      },
+      {
+        "login": "TomHanmer29",
+        "count": 476
+      },
+      {
+        "login": "TheMann77",
+        "count": 372
+      }
+    ],
+    "buddies": [
+      {
+        "reviewer": "Travis-Softwire",
+        "author": "TomHanmer29",
+        "count": 114
+      },
+      {
+        "reviewer": "Travis-Softwire",
+        "author": "samyou-softwire",
+        "count": 97
+      },
+      {
+        "reviewer": "TomHanmer29",
+        "author": "Travis-Softwire",
+        "count": 83
+      }
+    ],
+    "mostDiscussed": [
+      {
+        "repo": "prsdb-webapp",
+        "number": 2151,
+        "title": "PDJB-1956: Add new ownership type alongside the existing one",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2151",
+        "author": "JasminConterioSW",
+        "avatar": "https://avatars.githubusercontent.com/u/94527115?v=4",
+        "additions": 1176,
+        "deletions": 661,
+        "changedFiles": 66,
+        "createdAt": "2026-10-29T12:28:12Z",
+        "mergedAt": "2026-11-05T12:30:43Z",
+        "durationMs": 604951000,
+        "comments": 46
+      },
+      {
+        "repo": "prsdb-webapp",
+        "number": 1843,
+        "title": "PDJB-1570: Add letting-agent property details page",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1843",
+        "author": "JasminConterioSW",
+        "avatar": "https://avatars.githubusercontent.com/u/94527115?v=4",
+        "additions": 963,
+        "deletions": 161,
+        "changedFiles": 24,
+        "createdAt": "2026-09-02T07:49:35Z",
+        "mergedAt": "2026-09-07T14:21:05Z",
+        "durationMs": 455490000,
+        "comments": 38
+      },
+      {
+        "repo": "prsdb-webapp",
+        "number": 1392,
+        "title": "PDJB-268: Add joint landlord invitation expiry scheduled task and notification email",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1392",
+        "author": "Bill-Haigh",
+        "avatar": "https://avatars.githubusercontent.com/u/220914731?v=4",
+        "additions": 428,
+        "deletions": 3,
+        "changedFiles": 15,
+        "createdAt": "2026-05-29T09:52:58Z",
+        "mergedAt": "2026-06-09T10:33:23Z",
+        "durationMs": 952825000,
+        "comments": 34
+      }
+    ]
+  },
+  "tickets": {
+    "distinct": 823,
+    "prsWithTicket": 1268,
+    "top": [
+      {
+        "ticket": "PDJB-467",
+        "count": 11,
+        "prs": [
+          {
+            "repo": "prsdb-webapp",
+            "number": 980,
+            "title": "Chore/pdjb 467 migrate property compliance part 1",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/980",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 986,
+            "title": "Chore/pdjb 467 migrate remaining controller methods",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/986",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 988,
+            "title": "Chore/pdjb 467 skeleton property compliance for task list",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/988",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 989,
+            "title": "PDJB-467: add feature flag to application-integration.yml",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/989",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 992,
+            "title": "Chore/pdjb 467 gas safety task",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/992",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 994,
+            "title": "Chore/pdjb 467 eicr task",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/994",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 995,
+            "title": "Chore/pdjb 467 epc task part 1",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/995",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 998,
+            "title": "Chore/pdjb 467 epc task part 2",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/998",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1018,
+            "title": "Feat/pdjb 467 check answers",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1018",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1019,
+            "title": "PDJB-467: Update integration tests",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1019",
+            "author": "JasminConterioSW"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1031,
+            "title": "PDJB-467: More CYA tests",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1031",
+            "author": "JasminConterioSW"
+          }
+        ]
+      },
+      {
+        "ticket": "PDJB-896",
+        "count": 10,
+        "prs": [
+          {
+            "repo": "prsdb-webapp",
+            "number": 1561,
+            "title": "Feat/pdjb 896 routeable tasks",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1561",
+            "author": "AEPR"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1594,
+            "title": "PDJB-896: Migrate landlord registration tasks to composition model",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1594",
+            "author": "AEPR"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1595,
+            "title": "PDJB-896: Migrate invite joint landlord task to composition model",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1595",
+            "author": "AEPR"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1633,
+            "title": "Chore/pdjb 896 migrate property registration without compliance",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1633",
+            "author": "AEPR"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1644,
+            "title": "Chore/pdjb 896 migrate property registration containers",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1644",
+            "author": "AEPR"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1650,
+            "title": "PDJB-896: Migrate remaining journey controllers to JourneyStepDispatcher",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1650",
+            "author": "AEPR"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1659,
+            "title": "PDJB-896: Migrate compliance tasks to Duplicable",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1659",
+            "author": "AEPR"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1665,
+            "title": "PDJB-896: Merge Task and DuplicableTaskWithDependencies",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1665",
+            "author": "AEPR"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1703,
+            "title": "PDJB-896: Fix nested task delegate collision logic",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1703",
+            "author": "AEPR"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1708,
+            "title": "PDJB-896: Update journey framework docs and comments",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1708",
+            "author": "AEPR"
+          }
+        ]
+      },
+      {
+        "ticket": "PDJB-1364",
+        "count": 9,
+        "prs": [
+          {
+            "repo": "prsdb-webapp",
+            "number": 1995,
+            "title": "PDJB-1364 (1 of 8): page titles suffix",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1995",
+            "author": "TheMann77"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2000,
+            "title": "PDJB-1364 (2 of 8): page titles of shared templates",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2000",
+            "author": "TheMann77"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2011,
+            "title": "PDJB-1364 (3 of 8): property compliance page titles",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2011",
+            "author": "TheMann77"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2020,
+            "title": "PDJB-1364 (4 of 8):  property details page titles",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2020",
+            "author": "TheMann77"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2037,
+            "title": "PDJB-1364 (5 of 8): landlord page titles",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2037",
+            "author": "TheMann77"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2038,
+            "title": "PDJB-1364 (4.5 of 8): property CYA page titles",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2038",
+            "author": "TheMann77"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2050,
+            "title": "PDJB-1364 (6 of 8): local council, system operator and static page titles",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2050",
+            "author": "TheMann77"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2056,
+            "title": "PDJB-1364 (7 of 8): revert length-only page title overrides",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2056",
+            "author": "TheMann77"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2072,
+            "title": "PDJB-1364 (8 of 8): page titles cleanup and strict title check",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2072",
+            "author": "TheMann77"
+          }
+        ]
+      },
+      {
+        "ticket": "PDJB-1853",
+        "count": 8,
+        "prs": [
+          {
+            "repo": "prsdb-webapp",
+            "number": 2082,
+            "title": "PDJB-1853: add payment failure email",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2082",
+            "author": "TomHanmer29"
+          },
+          {
+            "repo": "prsdb-infra",
+            "number": 371,
+            "title": "PDJB-1853: add payments email",
+            "url": "https://github.com/communitiesuk/prsdb-infra/pull/371",
+            "author": "TomHanmer29"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2180,
+            "title": "PDJB-1853: one live payment per draft",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2180",
+            "author": "TomHanmer29"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2193,
+            "title": "PDJB-1853: add mechanism to confirm captures that dont return a 204",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2193",
+            "author": "TomHanmer29"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2199,
+            "title": "PDJB-1853: set up scheduled job functionality for payment reconciliation",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2199",
+            "author": "TomHanmer29"
+          },
+          {
+            "repo": "prsdb-infra",
+            "number": 387,
+            "title": "PDJB-1853: move secrets to shared to enable scheduled job",
+            "url": "https://github.com/communitiesuk/prsdb-infra/pull/387",
+            "author": "TomHanmer29"
+          },
+          {
+            "repo": "prsdb-infra",
+            "number": 389,
+            "title": "PDJB-1853: add scheduled task for payment reconcilliation",
+            "url": "https://github.com/communitiesuk/prsdb-infra/pull/389",
+            "author": "TomHanmer29"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 2205,
+            "title": "PDJB-1853: payment not completed page",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2205",
+            "author": "TomHanmer29"
+          }
+        ]
+      },
+      {
+        "ticket": "PDJB-1034",
+        "count": 7,
+        "prs": [
+          {
+            "repo": "prsdb-webapp",
+            "number": 1486,
+            "title": "PDJB-1034: Add CloudWatch ECS memory and ALB error metrics to system operator dashboard",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1486",
+            "author": "Bill-Haigh"
+          },
+          {
+            "repo": "prsdb-infra",
+            "number": 294,
+            "title": "PDJB-1034: Add CloudWatch metric read env vars and GetMetricStatistics permission to webapp task",
+            "url": "https://github.com/communitiesuk/prsdb-infra/pull/294",
+            "author": "Bill-Haigh"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1498,
+            "title": "PDJB-1034: Count completed transactions using the Plausible Flow event",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1498",
+            "author": "Bill-Haigh"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1515,
+            "title": "PDJB-1034: Fix ECS dashboard metrics namespace so utilisation metrics return data",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1515",
+            "author": "Bill-Haigh"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1516,
+            "title": "PDJB-1034: Count transactions from the Plausible Transaction event after a cutover date",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1516",
+            "author": "Bill-Haigh"
+          },
+          {
+            "repo": "prsdb-infra",
+            "number": 301,
+            "title": "PDJB-1034: Add PLAUSIBLE_TRANSACTION_EVENT_START_DATE env var per environment",
+            "url": "https://github.com/communitiesuk/prsdb-infra/pull/301",
+            "author": "Bill-Haigh"
+          },
+          {
+            "repo": "prsdb-webapp",
+            "number": 1582,
+            "title": "PDJB-1034: Fix drifting CloudFront error-rate metrics",
+            "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1582",
+            "author": "Bill-Haigh"
+          }
+        ]
+      }
+    ]
+  },
+  "titleWords": [
+    {
+      "word": "page",
+      "count": 242
+    },
+    {
+      "word": "landlord",
+      "count": 231
+    },
+    {
+      "word": "property",
+      "count": 199
+    },
+    {
+      "word": "journey",
+      "count": 123
+    },
+    {
+      "word": "email",
+      "count": 113
+    },
+    {
+      "word": "registration",
+      "count": 86
+    },
+    {
+      "word": "org",
+      "count": 83
+    },
+    {
+      "word": "task",
+      "count": 81
+    },
+    {
+      "word": "cya",
+      "count": 76
+    },
+    {
+      "word": "flag",
+      "count": 62
+    },
+    {
+      "word": "link",
+      "count": 62
+    },
+    {
+      "word": "detail",
+      "count": 60
+    },
+    {
+      "word": "test",
+      "count": 57
+    },
+    {
+      "word": "address",
+      "count": 56
+    },
+    {
+      "word": "agent",
+      "count": 53
+    },
+    {
+      "word": "compliance",
+      "count": 53
+    },
+    {
+      "word": "feature",
+      "count": 52
+    },
+    {
+      "word": "payment",
+      "count": 51
+    },
+    {
+      "word": "letting",
+      "count": 49
+    },
+    {
+      "word": "content",
+      "count": 47
+    },
+    {
+      "word": "organisation",
+      "count": 47
+    },
+    {
+      "word": "joint",
+      "count": 46
+    },
+    {
+      "word": "confirmation",
+      "count": 42
+    },
+    {
+      "word": "nft",
+      "count": 39
+    },
+    {
+      "word": "epc",
+      "count": 37
+    },
+    {
+      "word": "user",
+      "count": 37
+    },
+    {
+      "word": "record",
+      "count": 36
+    },
+    {
+      "word": "show",
+      "count": 36
+    },
+    {
+      "word": "invitation",
+      "count": 33
+    },
+    {
+      "word": "date",
+      "count": 31
+    },
+    {
+      "word": "step",
+      "count": 31
+    },
+    {
+      "word": "name",
+      "count": 30
+    },
+    {
+      "word": "skeleton",
+      "count": 30
+    },
+    {
+      "word": "gas",
+      "count": 29
+    },
+    {
+      "word": "production",
+      "count": 28
+    },
+    {
+      "word": "check",
+      "count": 27
+    },
+    {
+      "word": "dashboard",
+      "count": 27
+    },
+    {
+      "word": "copy",
+      "count": 26
+    },
+    {
+      "word": "integration",
+      "count": 26
+    },
+    {
+      "word": "invite",
+      "count": 26
+    }
+  ],
+  "files": {
+    "distinctFiles": 4948,
+    "topByEdits": [
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/integration/pageObjects/Navigator.kt",
+        "count": 208
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/integration/PropertyRegistrationJourneyTests.kt",
+        "count": 186
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/main/resources/messages/forms.yml",
+        "count": 135
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/main/kotlin/uk/gov/communities/prsdb/webapp/journeys/propertyRegistration/PropertyRegistrationJourneyFactory.kt",
+        "count": 111
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/main/resources/application.yml",
+        "count": 103
+      }
+    ],
+    "topByLines": [
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/main/resources/passwords/commonPasswordHashes.txt",
+        "additions": 99839,
+        "deletions": 0,
+        "lines": 99839,
+        "edits": 1
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "full_diff.txt",
+        "additions": 16380,
+        "deletions": 16380,
+        "lines": 32760,
+        "edits": 2
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/integration/PropertyRegistrationJourneyTests.kt",
+        "additions": 11916,
+        "deletions": 8696,
+        "lines": 20612,
+        "edits": 186
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/integration/PropertyRegistrationSinglePageTests.kt",
+        "additions": 4310,
+        "deletions": 4813,
+        "lines": 9123,
+        "edits": 62
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/integration/PropertyDetailsUpdateJourneyTests.kt",
+        "additions": 4137,
+        "deletions": 3195,
+        "lines": 7332,
+        "edits": 44
+      }
+    ]
+  },
+  "newcomers": [
+    {
+      "login": "TomHanmer29",
+      "avatar": "https://avatars.githubusercontent.com/u/43523985?u=e124148d4f170b21e497ad097d445a58054ec446&v=4",
+      "firstPr": {
+        "repo": "prsdb-webapp",
+        "number": 1023,
+        "title": "PDJB-242: update privacy notice link url on local council registration journey",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1023",
+        "author": "TomHanmer29",
+        "avatar": "https://avatars.githubusercontent.com/u/43523985?u=e124148d4f170b21e497ad097d445a58054ec446&v=4",
+        "additions": 11,
+        "deletions": 1,
+        "changedFiles": 3,
+        "createdAt": "2026-02-24T12:19:08Z",
+        "mergedAt": "2026-02-24T17:33:16Z",
+        "durationMs": 18848000
+      }
+    },
+    {
+      "login": "samyou-softwire",
+      "avatar": "https://avatars.githubusercontent.com/u/108681823?u=3117f389df7b2fe254be43c8cfa45044a5ed3e34&v=4",
+      "firstPr": {
+        "repo": "prsdb-webapp",
+        "number": 1292,
+        "title": "PDJB-713: Update task list rows to match copy",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1292",
+        "author": "samyou-softwire",
+        "avatar": "https://avatars.githubusercontent.com/u/108681823?u=3117f389df7b2fe254be43c8cfa45044a5ed3e34&v=4",
+        "additions": 162,
+        "deletions": 180,
+        "changedFiles": 7,
+        "createdAt": "2026-05-05T16:48:53Z",
+        "mergedAt": "2026-05-07T11:07:10Z",
+        "durationMs": 152297000
+      }
+    },
+    {
+      "login": "danielledias-MT",
+      "avatar": "https://avatars.githubusercontent.com/u/290659438?v=4",
+      "firstPr": {
+        "repo": "prsdb-webapp",
+        "number": 1521,
+        "title": "PDJB-1136: Add Organisation phone number step",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1521",
+        "author": "danielledias-MT",
+        "avatar": "https://avatars.githubusercontent.com/u/290659438?v=4",
+        "additions": 77,
+        "deletions": 16,
+        "changedFiles": 8,
+        "createdAt": "2026-07-01T10:19:01Z",
+        "mergedAt": "2026-07-02T09:04:48Z",
+        "durationMs": 81947000
+      }
+    },
+    {
+      "login": "bnjn-mt",
+      "avatar": "https://avatars.githubusercontent.com/u/157490728?v=4",
+      "firstPr": {
+        "repo": "prsdb-webapp",
+        "number": 1524,
+        "title": "Feat/pdjb 1167 main contact page",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1524",
+        "author": "bnjn-mt",
+        "avatar": "https://avatars.githubusercontent.com/u/157490728?v=4",
+        "additions": 232,
+        "deletions": 6,
+        "changedFiles": 8,
+        "createdAt": "2026-07-01T14:13:47Z",
+        "mergedAt": "2026-07-01T15:11:44Z",
+        "durationMs": 3477000
+      }
+    },
+    {
+      "login": "richmadetech",
+      "avatar": "https://avatars.githubusercontent.com/u/72502389?u=ba7b5e4d41f9b5ff85347277cf4c811ab3e624be&v=4",
+      "firstPr": {
+        "repo": "prsdb-infra",
+        "number": 333,
+        "title": "PDJB-796: added conditional expression and dynamic block to set KMS e…",
+        "url": "https://github.com/communitiesuk/prsdb-infra/pull/333",
+        "author": "richmadetech",
+        "avatar": "https://avatars.githubusercontent.com/u/72502389?u=ba7b5e4d41f9b5ff85347277cf4c811ab3e624be&v=4",
+        "additions": 66,
+        "deletions": 10,
+        "changedFiles": 12,
+        "createdAt": "2026-09-02T15:06:07Z",
+        "mergedAt": "2026-09-03T16:01:23Z",
+        "durationMs": 89716000
+      }
+    },
+    {
+      "login": "TheMann77",
+      "avatar": "https://avatars.githubusercontent.com/u/51410756?v=4",
+      "firstPr": {
+        "repo": "prsdb-webapp",
+        "number": 1961,
+        "title": "PDJB-1365: fix empty table header and action markup",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1961",
+        "author": "TheMann77",
+        "avatar": "https://avatars.githubusercontent.com/u/51410756?v=4",
+        "additions": 181,
+        "deletions": 30,
+        "changedFiles": 16,
+        "createdAt": "2026-09-29T13:53:21Z",
+        "mergedAt": "2026-09-30T16:42:30Z",
+        "durationMs": 96549000
+      }
+    },
+    {
+      "login": "bethclarke-s",
+      "avatar": "https://avatars.githubusercontent.com/u/326534736?v=4",
+      "firstPr": {
+        "repo": "prsdb-webapp",
+        "number": 2197,
+        "title": "PDJB-1749: Remove electrical safety fine amount",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2197",
+        "author": "bethclarke-s",
+        "avatar": "https://avatars.githubusercontent.com/u/326534736?v=4",
+        "additions": 3,
+        "deletions": 3,
+        "changedFiles": 1,
+        "createdAt": "2026-11-05T11:31:10Z",
+        "mergedAt": "2026-11-05T13:42:43Z",
+        "durationMs": 7893000
+      }
+    }
+  ],
+  "bots": {
+    "prs": 18,
+    "top": [
+      {
+        "login": "dependabot",
+        "count": 18
+      }
+    ],
+    "reviewComments": 509
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "prs-wrapped",
+  "private": true,
+  "type": "module",
+  "description": "Spotify Wrapped-style year in review for the PRSDB repositories",
+  "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "test": "node --test test/",
+    "serve": "npx --yes http-server -c-1 -p 8080 ."
+  }
+}
