@@ -189,6 +189,21 @@ export function fileStats(prs) {
   };
 }
 
+/** PRs ranked by lines changed in source-code files only (see CODE_FILE_RE). */
+export function biggestCodePrs(prs, n = 4) {
+  return prs
+    .map((pr) => {
+      const code = pr.files.filter((f) => CODE_FILE_RE.test(f.path) && !GENERATED_FILE_RE.test(f.path));
+      const codeAdditions = code.reduce((s, f) => s + f.additions, 0);
+      const codeDeletions = code.reduce((s, f) => s + f.deletions, 0);
+      return { pr, codeAdditions, codeDeletions, codeLines: codeAdditions + codeDeletions, codeFiles: code.length };
+    })
+    .filter((x) => x.codeLines > 0)
+    .sort((a, b) => b.codeLines - a.codeLines || lines(b.pr) - lines(a.pr) || a.pr.createdAt.localeCompare(b.pr.createdAt))
+    .slice(0, n)
+    .map(({ pr, ...code }) => summarise(pr, code));
+}
+
 export function rhythm(prs) {
   const monthly = Array(12).fill(0);
   const weekday = Array(7).fill(0);
@@ -295,6 +310,7 @@ export async function computeAll(rawByRepo, { year, diffChars }) {
     rhythm: rhythm(human),
     biggest: biggest.pr && summarise(biggest.pr, { chars: biggest.chars, tiedWith: biggest.tiedWith }),
     smallest: smallest.pr && summarise(smallest.pr, { chars: smallest.chars, tiedWith: smallest.tiedWith }),
+    biggestCode: biggestCodePrs(human),
     longest: byDuration.length ? summarise(byDuration.at(-1)) : null,
     shortest: byDuration.length ? summarise(byDuration[0]) : null,
     topAuthors: rank(countBy(human, (p) => p.author.login), 5, 'count', 'login'),

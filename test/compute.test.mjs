@@ -33,6 +33,15 @@ test('ties on line count are broken by characters changed', async () => {
   assert.equal(stats.biggest.number, big.number);
 });
 
+test('biggest code PRs count only source-code lines', async () => {
+  const words = pr({ additions: 5000, files: [{ path: 'words.txt', additions: 5000, deletions: 0 }, { path: 'A.kt', additions: 2, deletions: 0 }] });
+  const code = pr({ additions: 30, deletions: 10, files: [{ path: 'src/B.kt', additions: 20, deletions: 10 }, { path: 'app.ts', additions: 10, deletions: 0 }] });
+  const docs = pr({ additions: 100, files: [{ path: 'README.md', additions: 100, deletions: 0 }] });
+  const stats = await computeAll({ 'org/repo': { prs: [words, code, docs], veterans: [] } }, { year: 2026, diffChars: async () => 0 });
+  assert.equal(stats.biggest.number, words.number);
+  assert.deepEqual(stats.biggestCode.map((p) => [p.number, p.codeLines, p.codeFiles]), [[code.number, 40, 2], [words.number, 2, 1]]);
+});
+
 test('review stats ignore the PR author, bots and pending reviews', () => {
   const p = pr({
     author: human('alice'),

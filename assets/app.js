@@ -168,6 +168,23 @@ const SLIDES = [
     </div>`,
   },
   {
+    id: 'size-code', theme: 'pink', duration: 10000, when: (D) => D.biggestCode?.length && D.biggestCode[0].url !== D.biggest.url,
+    render: (D) => {
+      const [top, ...rest] = D.biggestCode;
+      const code = { additions: top.codeAdditions, deletions: top.codeDeletions };
+      const demolition = top.codeDeletions > top.codeAdditions * 2;
+      return `<div class="slide">
+        <div class="kicker rise">OK, but actual code?</div>
+        <h2 class="h2 rise" ${d(0.1)}>${demolition ? 'The biggest code change was… <em>a clear-out</em>' : 'The <em>real</em> heavyweight'}</h2>
+        <div class="pop" ${d(0.3, 'font-size:64px')}>${demolition ? '🧹' : '🏗️'}</div>
+        ${prCard('Most code changed', top, `${diffStat(code)} · ${plural(top.codeFiles, 'code file')}`, 0.4, 'slide-l')}
+        <div class="mid rise" ${d(0.7)}>${count(top.codeLines, 700)} <span class="small">lines of code</span></div>
+        ${rest.length ? `<p class="small rise" ${d(1.1)}>Runners-up</p>${hbars(rest, { label: (p) => `#${p.number} ${esc(p.title)}`, value: (p) => p.codeLines, cls: 'alt', delay: 1.2 })}` : ''}
+        <p class="small rise" ${d(1.9)}>Counting source files only: no word lists, docs, YAML or JSON.</p>
+      </div>`;
+    },
+  },
+  {
     id: 'time', theme: 'purple', duration: 11000,
     render: (D) => `<div class="slide">
       <div class="kicker rise">Time to merge</div>

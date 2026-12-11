@@ -1,6 +1,6 @@
 {
   "year": 2026,
-  "generatedAt": "2026-12-11T12:12:39.859Z",
+  "generatedAt": "2026-12-11T12:17:13.074Z",
   "repos": [
     "communitiesuk/prsdb-webapp",
     "communitiesuk/prsdb-infra"
@@ -178,6 +178,80 @@
     "chars": 20,
     "tiedWith": 7
   },
+  "biggestCode": [
+    {
+      "repo": "prsdb-webapp",
+      "number": 1288,
+      "title": "PDJB-812: remove old compliance journey files [1 of 2]",
+      "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1288",
+      "author": "TomHanmer29",
+      "avatar": "https://avatars.githubusercontent.com/u/43523985?u=e124148d4f170b21e497ad097d445a58054ec446&v=4",
+      "additions": 203,
+      "deletions": 13915,
+      "changedFiles": 166,
+      "createdAt": "2026-05-05T13:09:41Z",
+      "mergedAt": "2026-05-06T13:56:48Z",
+      "durationMs": 89227000,
+      "codeAdditions": 203,
+      "codeDeletions": 13750,
+      "codeLines": 13953,
+      "codeFiles": 165
+    },
+    {
+      "repo": "prsdb-webapp",
+      "number": 1370,
+      "title": "PDJB-584: Normalize line endings to LF and add CI check",
+      "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1370",
+      "author": "Travis-Softwire",
+      "avatar": "https://avatars.githubusercontent.com/u/104013113?v=4",
+      "additions": 10763,
+      "deletions": 10706,
+      "changedFiles": 140,
+      "createdAt": "2026-05-26T07:43:08Z",
+      "mergedAt": "2026-05-26T14:43:37Z",
+      "durationMs": 25229000,
+      "codeAdditions": 6297,
+      "codeDeletions": 6297,
+      "codeLines": 12594,
+      "codeFiles": 95
+    },
+    {
+      "repo": "prsdb-webapp",
+      "number": 1113,
+      "title": "Chore/pdjb 696 decommission compliance update journey",
+      "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1113",
+      "author": "TomHanmer29",
+      "avatar": "https://avatars.githubusercontent.com/u/43523985?u=e124148d4f170b21e497ad097d445a58054ec446&v=4",
+      "additions": 405,
+      "deletions": 10940,
+      "changedFiles": 88,
+      "createdAt": "2026-03-19T11:11:46Z",
+      "mergedAt": "2026-03-23T10:29:26Z",
+      "durationMs": 343060000,
+      "codeAdditions": 405,
+      "codeDeletions": 10940,
+      "codeLines": 11345,
+      "codeFiles": 88
+    },
+    {
+      "repo": "prsdb-webapp",
+      "number": 1572,
+      "title": "PDJB-942 - Update Households in your property copy when property registration and restructure feature flag is enabled",
+      "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1572",
+      "author": "danielledias-MT",
+      "avatar": "https://avatars.githubusercontent.com/u/290659438?v=4",
+      "additions": 7256,
+      "deletions": 3395,
+      "changedFiles": 14,
+      "createdAt": "2026-07-10T10:10:51Z",
+      "mergedAt": "2026-07-17T11:56:01Z",
+      "durationMs": 611110000,
+      "codeAdditions": 7239,
+      "codeDeletions": 3392,
+      "codeLines": 10631,
+      "codeFiles": 12
+    }
+  ],
   "longest": {
     "repo": "prsdb-webapp",
     "number": 1015,
