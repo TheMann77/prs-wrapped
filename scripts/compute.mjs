@@ -157,6 +157,7 @@ export function titleWords(prs, n = 40) {
 }
 
 export const GENERATED_FILE_RE = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|gradle\.lockfile|\.terraform\.lock\.hcl)$|\.snap$|(^|\/)dist\//;
+export const CODE_FILE_RE = /\.(kts?|java|groovy|[cm]?[jt]sx?|py|tf|sh|ps1|sql|html|s?css)$/i;
 
 export function fileStats(prs) {
   const edits = new Map();
@@ -184,6 +185,7 @@ export function fileStats(prs) {
     distinctFiles: edits.size,
     topByEdits: byEdits.slice(0, 5).map(([k, count]) => ({ ...split(k), count })),
     topByLines: byLines.slice(0, 5).map(([k, v]) => ({ ...split(k), ...v })),
+    topCodeByLines: byLines.filter(([k]) => CODE_FILE_RE.test(split(k).path)).slice(0, 5).map(([k, v]) => ({ ...split(k), ...v })),
   };
 }
 

@@ -334,6 +334,24 @@ const SLIDES = [
     },
   },
   {
+    id: 'file-code', theme: 'orange', duration: 10000, when: (D) => D.files.topCodeByLines?.length && D.files.topCodeByLines[0].path !== D.files.topByLines[0].path,
+    render: (D) => {
+      const [top, ...rest] = D.files.topCodeByLines;
+      const tests = D.files.topCodeByLines.filter((f) => /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.|Tests?\.\w+$/.test(f.path)).length;
+      const all = D.files.topCodeByLines.length;
+      return `<div class="slide">
+        <div class="kicker rise">OK, but actual code?</div>
+        <h2 class="h2 rise" ${d(0.1)}>${top.edits > 1 ? 'Rewritten, again and again' : 'Dropped in, all at once'}</h2>
+        <div class="file pop" ${d(0.3)} data-type="${esc(top.path)}" data-type-delay="500"></div>
+        <div class="mid pop" ${d(0.8)}>${count(top.lines, 900)} <span class="small">lines</span></div>
+        <p class="p rise" ${d(1)}>${diffStat(top)} across ${plural(top.edits, 'PR')}</p>
+        ${hbars(rest.slice(0, 4), { label: (f) => `<span class="mono" style="font-size:12px">${esc(splitPath(f.path).name)}</span>`, value: (f) => f.lines, cls: 'alt', delay: 1.3 })}
+        ${tests === all ? `<p class="p rise" ${d(2)}>Plot twist: the entire top ${all} is <strong>test code</strong> 🧪</p>` : tests >= all / 2 ? `<p class="p rise" ${d(2)}><strong>${tests} of the top ${all}</strong> are test files 🧪</p>` : ''}
+        <p class="small rise" ${d(2.2)}>Source files only: Kotlin, TS/JS, Terraform, shell, SQL, templates and styles.</p>
+      </div>`;
+    },
+  },
+  {
     id: 'newcomers', theme: 'yellow', duration: 9000, when: (D) => D.newcomers.length,
     render: (D) => `<div class="slide center">
       <div class="kicker rise">Fresh faces</div>

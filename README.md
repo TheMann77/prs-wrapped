@@ -38,7 +38,7 @@ This writes `data/2027.json` and adds the year to `data/index.json`; the site de
 - **Reviews:** "most reviews" counts the distinct PRs a person submitted a review on. Review comments are inline review comments, excluding the PR author's own, bot comments and pending reviews.
 - **Tickets:** `PDJB-1234` (also `pdjb 1234` and `PDJB_1234`) in the title, counted once per PR.
 - **Title words:** lower-cased, with stop words, ticket ids and `NONE` removed, and simple plurals merged.
-- **Files:** lock files and generated files are excluded. "Most edited" counts the PRs touching a file; "most churned" sums additions + deletions.
+- **Files:** lock files and generated files are excluded. "Most edited" counts the PRs touching a file; "most churned" sums additions + deletions. A follow-up slide repeats the churn ranking for source code only (`.kt`, `.java`, `.ts`/`.js`, `.tf`, `.sh`, `.sql`, `.html`, `.css` and similar; tests count as code, while `.txt`, `.md`, `.yml` and `.json` don't). It's hidden if the overall winner is already a code file.
 - **Rhythm:** "after hours" means opened from 19:00 or before 06:00. "Friday afternoon" means merged on a Friday from 15:00.
 - **Newcomers:** authors who had not opened a PR into `main` in either repo before the year.
 

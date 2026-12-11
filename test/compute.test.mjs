@@ -75,6 +75,14 @@ test('file stats exclude lock files', () => {
   assert.equal(s.topByLines[0].lines, 8);
 });
 
+test('code-only churn ranking skips non-code files', () => {
+  const s = fileStats([
+    pr({ files: [{ path: 'words.txt', additions: 1000, deletions: 0 }, { path: 'config.yml', additions: 500, deletions: 0 }, { path: 'src/A.kt', additions: 5, deletions: 1 }] }),
+  ]);
+  assert.equal(s.topByLines[0].path, 'words.txt');
+  assert.deepEqual(s.topCodeByLines.map((f) => f.path), ['src/A.kt']);
+});
+
 test('bot detection', () => {
   assert.ok(isBot({ login: 'dependabot', __typename: 'Bot' }));
   assert.ok(isBot({ login: 'renovate[bot]', __typename: 'User' }));

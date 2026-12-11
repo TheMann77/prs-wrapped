@@ -1,6 +1,6 @@
 {
   "year": 2026,
-  "generatedAt": "2026-12-11T11:41:27.800Z",
+  "generatedAt": "2026-12-11T12:12:39.859Z",
   "repos": [
     "communitiesuk/prsdb-webapp",
     "communitiesuk/prsdb-infra"
@@ -924,6 +924,48 @@
         "deletions": 3195,
         "lines": 7332,
         "edits": 44
+      }
+    ],
+    "topCodeByLines": [
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/integration/PropertyRegistrationJourneyTests.kt",
+        "additions": 11916,
+        "deletions": 8696,
+        "lines": 20612,
+        "edits": 186
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/integration/PropertyRegistrationSinglePageTests.kt",
+        "additions": 4310,
+        "deletions": 4813,
+        "lines": 9123,
+        "edits": 62
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/integration/PropertyDetailsUpdateJourneyTests.kt",
+        "additions": 4137,
+        "deletions": 3195,
+        "lines": 7332,
+        "edits": 44
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/services/PropertyRegistrationServiceTests.kt",
+        "additions": 3981,
+        "deletions": 1917,
+        "lines": 5898,
+        "edits": 48
+      },
+      {
+        "repo": "prsdb-webapp",
+        "path": "src/test/kotlin/uk/gov/communities/prsdb/webapp/services/PaymentServiceTests.kt",
+        "additions": 3984,
+        "deletions": 1470,
+        "lines": 5454,
+        "edits": 28
       }
     ]
   },
