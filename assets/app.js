@@ -209,6 +209,42 @@ const SLIDES = [
     </div>`,
   },
   {
+    id: 'busy-day', theme: 'orange', duration: 10000, when: (D) => D.busiestDays?.team,
+    render: (D) => {
+      const t = D.busiestDays.team;
+      const day = new Date(`${t.date}T12:00:00Z`);
+      const part = (o) => day.toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' });
+      const perDay = D.totals.prs / workingDays(D.year, D.generatedAt);
+      return `<div class="slide">
+        <div class="kicker rise">All hands on deck</div>
+        <h2 class="h2 rise" ${d(0.1)}>The busiest day of the year</h2>
+        <div class="calendar pop" ${d(0.3)}><div class="month">${part({ month: 'long' })}</div><div class="day">${part({ day: 'numeric' })}</div><div class="weekday">${part({ weekday: 'long' })}</div></div>
+        <p class="p center rise" ${d(0.8)}><strong class="mid" style="display:block">${count(t.count, 800)}</strong>PRs raised in a single day. That's <strong>${fmt(t.count / perDay, 1)}×</strong> a normal day.</p>
+        ${hbars(t.authors.slice(0, 3), { label: (a) => `${avatar(a.login)} ${esc(a.login)}`, value: (a) => a.count, delay: 1.2 })}
+      </div>`;
+    },
+  },
+  {
+    id: 'record-day', theme: 'blue', duration: 10000, when: (D) => D.busiestDays?.person?.holders.length,
+    render: (D) => {
+      const { count: n, holders } = D.busiestDays.person;
+      const [top, ...rest] = holders;
+      const chips = (days, delay) => `<div class="chips">${days.map((x, i) => `<span class="chip pop" ${d(delay + i * 0.1)}>${date(`${x}T12:00:00Z`)}</span>`).join('')}</div>`;
+      const times = (k) => (k === 1 ? 'once' : k === 2 ? 'twice' : `${k} times`);
+      return `<div class="slide">
+        <div class="kicker rise">One-person PR factory 🏭</div>
+        <h2 class="h2 rise" ${d(0.1)}>The most PRs one person raised in a single day</h2>
+        <div class="big pop" ${d(0.3)}>${count(n, 300)}</div>
+        <div class="card slide-l" ${d(0.7, 'display:flex;gap:14px;align-items:center')}>
+          ${avatar(top.login, 'md')}
+          <div style="flex:1;min-width:0"><div class="label">Record holder</div><div class="h2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24px">${esc(top.login)}</div>
+          <div class="p">did it <strong>${times(top.days.length)}</strong></div>${chips(top.days, 1)}</div>
+        </div>
+        ${rest.length ? `<p class="small rise" ${d(1.3)}>Also matched by</p><div class="board">${rest.slice(0, 3).map((h, i) => `<div class="row slide-r" ${d(1.4 + i * 0.12)}>${avatar(h.login)}<span class="name">${esc(h.login)}</span><span class="val">×${h.days.length}</span></div>`).join('')}</div>` : ''}
+      </div>`;
+    },
+  },
+  {
     id: 'danger', theme: 'red', duration: 9000,
     render: (D) => `<div class="slide">
       <div class="kicker rise">Living dangerously</div>
@@ -287,6 +323,26 @@ const SLIDES = [
         <div class="big pop" ${d(0.3)}>${count(top.comments, 300)}</div>
         <h2 class="h2 rise" ${d(0.5)}>review comments</h2>
         ${prCard('Most discussed', top, diffStat(top), 0.8)}
+      </div>`;
+    },
+  },
+  {
+    id: 'flawless', theme: 'teal', duration: 10000, when: (D) => D.reviews.flawless?.length,
+    render: (D) => {
+      const [top, ...rest] = D.reviews.flawless;
+      const pct = (x) => Math.round((x.count / x.of) * 100);
+      return `<div class="slide">
+        ${bubbles(22, ['✨', '💎', '✅', '🌟'])}
+        <div class="kicker rise">Flawless ✨</div>
+        <h2 class="h2 rise" ${d(0.1)}>Reviewed and merged without a single comment</h2>
+        <div class="big pop" ${d(0.3)}>${count(D.reviews.flawlessTotal, 300)}</div>
+        <p class="p rise" ${d(0.6)}>PRs sailed through review untouched. That's <strong>${Math.round((D.reviews.flawlessTotal / D.totals.prs) * 100)}%</strong> of the year.</p>
+        <div class="card slide-l" ${d(0.9, 'display:flex;gap:14px;align-items:center')}>
+          <span class="rank-badge">1</span>${avatar(top.login, 'md')}
+          <div style="flex:1;min-width:0"><div class="label">Most flawless PRs</div><div class="h2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24px">${esc(top.login)}</div>
+          <div class="p"><strong>${count(top.count, 1100)}</strong> PRs, ${pct(top)}% of theirs</div></div>
+        </div>
+        ${board(rest.slice(0, 2), { from: 2, delay: 1.3 })}
       </div>`;
     },
   },

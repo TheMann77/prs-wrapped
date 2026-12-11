@@ -236,6 +236,7 @@ a { color: inherit; }
 .hbars { display: flex; flex-direction: column; gap: 10px; }
 .hbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; font-size: 15px; }
 .hbar > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar > :first-child .avatar { width: 24px; height: 24px; vertical-align: middle; margin-right: 4px; }
 .hbar .track { grid-column: 1 / -1; height: 12px; border-radius: 12px; background: rgba(255, 255, 255, .12); overflow: hidden; }
 .hbar .fill { height: 100%; border-radius: 12px; background: var(--c1); transform-origin: left; transform: scaleX(var(--p)); animation: growx 1.4s var(--ease) both; animation-delay: var(--d, 0s); }
 .hbar .fill.alt { background: var(--c3); }
@@ -285,6 +286,14 @@ a.row:hover .name { text-decoration: underline; }
 .file .name { color: var(--c1); font-weight: 700; }
 .caret { display: inline-block; width: .55em; height: 1.1em; background: var(--c1); vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
+
+/* ---------- calendar ---------- */
+.calendar { align-self: center; width: 168px; border-radius: 20px; overflow: hidden; background: #fff; color: #111; text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, .4); transform: rotate(3deg); }
+.calendar .month { background: var(--c1); color: var(--c2); font-weight: 800; text-transform: uppercase; letter-spacing: .14em; font-size: 15px; padding: 8px 0; }
+.calendar .day { font-family: var(--display); font-size: 84px; font-weight: 800; line-height: 1; letter-spacing: -.05em; padding-top: 10px; }
+.calendar .weekday { font-size: 14px; font-weight: 700; opacity: .6; padding: 2px 0 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--c1); color: var(--c2); }
 
 /* ---------- ticket ---------- */
 .ticket {

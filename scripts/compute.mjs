@@ -23,6 +23,9 @@ export function localParts(iso) {
 
 const repoShort = (repo) => repo.split('/')[1];
 
+/** YYYY-MM-DD in the local timezone. */
+export const localDate = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+
 export function flatten(rawByRepo) {
   const prs = [];
   for (const [repo, raw] of Object.entries(rawByRepo)) {
@@ -137,14 +140,18 @@ export function reviewStats(prs) {
   const perPr = [];
   let total = 0;
   let botComments = 0;
+  const authored = new Map();
+  const flawless = new Map();
   for (const pr of prs) {
     const key = `${pr.repo}#${pr.number}`;
     let prComments = 0;
+    let humanReviewed = false;
     for (const r of pr.reviews) {
       const login = r.author?.login;
       if (!login || login === pr.author?.login) continue;
       if (isBot(r.author)) { botComments += r.comments.totalCount; continue; }
       if (r.state === 'PENDING') continue;
+      humanReviewed = true;
       if (!reviewers.has(login)) reviewers.set(login, new Set());
       reviewers.get(login).add(key);
       const pair = `${login}→${pr.author.login}`;
@@ -155,6 +162,11 @@ export function reviewStats(prs) {
     }
     total += prComments;
     perPr.push({ pr, comments: prComments });
+    const author = pr.author?.login;
+    if (author) {
+      authored.set(author, (authored.get(author) ?? 0) + 1);
+      if (humanReviewed && prComments === 0) flawless.set(author, (flawless.get(author) ?? 0) + 1);
+    }
   }
   const sizes = (m) => new Map([...m].map(([k, v]) => [k, v.size]));
   perPr.sort((a, b) => b.comments - a.comments || a.pr.number - b.pr.number);
@@ -171,6 +183,9 @@ export function reviewStats(prs) {
       return { reviewer, author, count };
     }),
     mostDiscussed: perPr.slice(0, 3).map(({ pr, comments }) => summarise(pr, { comments })),
+    // Reviewed by at least one human, with zero human review comments.
+    flawless: rank(flawless, 5, 'count', 'login').map((x) => ({ ...x, of: authored.get(x.login) })),
+    flawlessTotal: [...flawless.values()].reduce((a, b) => a + b, 0),
   };
 }
 
@@ -254,6 +269,41 @@ export function biggestCodePrs(prs, n = 4) {
     .sort((a, b) => b.codeLines - a.codeLines || lines(b.pr) - lines(a.pr) || a.pr.createdAt.localeCompare(b.pr.createdAt))
     .slice(0, n)
     .map(({ pr, ...code }) => summarise(pr, code));
+}
+
+/**
+ * The day the team raised the most PRs (ties go to the earliest), and the most PRs one person raised in a day,
+ * with everyone who hit that record (most record days first).
+ */
+export function busiestDays(prs) {
+  if (!prs.length) return { team: null, person: null };
+  const days = new Map();
+  const personDays = new Map(); // "date|login" -> count
+  for (const pr of [...prs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    const date = localDate(pr.createdAt);
+    if (!days.has(date)) days.set(date, []);
+    days.get(date).push(pr);
+    const key = `${date}|${pr.author.login}`;
+    personDays.set(key, (personDays.get(key) ?? 0) + 1);
+  }
+  const [teamDate, teamPrs] = [...days].reduce((a, b) => (b[1].length > a[1].length || (b[1].length === a[1].length && b[0] < a[0]) ? b : a));
+  const record = Math.max(...personDays.values());
+  const holders = new Map();
+  for (const [key, n] of [...personDays].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (n !== record) continue;
+    const [date, login] = key.split('|');
+    if (!holders.has(login)) holders.set(login, []);
+    holders.get(login).push(date);
+  }
+  return {
+    team: { date: teamDate, count: teamPrs.length, authors: rank(countBy(teamPrs, (p) => p.author.login), 5, 'count', 'login') },
+    person: {
+      count: record,
+      holders: [...holders]
+        .sort((a, b) => b[1].length - a[1].length || a[1][0].localeCompare(b[1][0]))
+        .map(([login, d]) => ({ login, days: d })),
+    },
+  };
 }
 
 export function rhythm(prs) {
@@ -360,6 +410,7 @@ export async function computeAll(rawByRepo, { year, diffChars }) {
     },
     byRepo: repos,
     rhythm: rhythm(human),
+    busiestDays: busiestDays(human),
     biggest: biggest.pr && summarise(biggest.pr, { chars: biggest.chars, tiedWith: biggest.tiedWith }),
     smallest: smallest.pr && summarise(smallest.pr, { chars: smallest.chars, jointWith: smallest.joint.map((p) => summarise(p)) }),
     biggestCode: biggestCodePrs(human),

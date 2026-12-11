@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeAll, ticketStats, titleWords, reviewStats, fileStats, isBot, charChange } from '../scripts/compute.mjs';
+import { computeAll, ticketStats, titleWords, reviewStats, fileStats, isBot, charChange, busiestDays } from '../scripts/compute.mjs';
 
 let n = 0;
 const human = (login) => ({ login, __typename: 'User' });
@@ -79,6 +79,41 @@ test('review stats ignore the PR author, bots and pending reviews', () => {
   assert.deepEqual(s.topReviewers[0], { login: 'bob', count: 2 });
   assert.deepEqual(s.topCommenters[0], { login: 'bob', count: 3 });
   assert.equal(s.mostDiscussed[0].number, p.number);
+});
+
+test('flawless PRs were reviewed by a human but got no human review comments', () => {
+  const bot = { author: { login: 'copilot', __typename: 'Bot' }, state: 'COMMENTED', comments: { totalCount: 3 } };
+  const s = reviewStats([
+    pr({ author: human('erin'), reviews: [review('bob', 0, 'APPROVED'), bot, review('erin', 2)] }),
+    pr({ author: human('erin'), reviews: [review('bob', 0, 'APPROVED')] }),
+    pr({ author: human('erin'), reviews: [review('bob', 1, 'APPROVED')] }),
+    pr({ author: human('erin'), reviews: [] }),
+    pr({ author: human('frank'), reviews: [review('bob', 0, 'APPROVED')] }),
+  ]);
+  assert.deepEqual(s.flawless.slice(0, 2), [{ login: 'erin', count: 2, of: 4 }, { login: 'frank', count: 1, of: 1 }]);
+  assert.equal(s.flawlessTotal, 3);
+});
+
+test('busiest days use London dates for the team and for one person', () => {
+  const at = (login, createdAt) => pr({ author: human(login), createdAt });
+  const s = busiestDays([
+    at('gina', '2026-06-01T23:30:00Z'), // 00:30 BST on 2 June
+    at('gina', '2026-06-02T09:00:00Z'),
+    at('hal', '2026-06-02T10:00:00Z'),
+    at('hal', '2026-03-05T10:00:00Z'),
+    at('hal', '2026-03-05T11:00:00Z'),
+    at('ivy', '2026-03-05T12:00:00Z'),
+    at('gina', '2026-07-07T09:00:00Z'),
+    at('gina', '2026-07-07T10:00:00Z'),
+  ]);
+  assert.equal(s.team.date, '2026-03-05');
+  assert.equal(s.team.count, 3);
+  assert.deepEqual(s.team.authors[0], { login: 'hal', count: 2 });
+  assert.equal(s.person.count, 2);
+  assert.deepEqual(s.person.holders, [
+    { login: 'gina', days: ['2026-06-02', '2026-07-07'] },
+    { login: 'hal', days: ['2026-03-05'] },
+  ]);
 });
 
 test('tickets are counted once per PR across title formats', () => {
