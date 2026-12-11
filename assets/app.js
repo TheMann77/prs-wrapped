@@ -249,15 +249,15 @@ const SLIDES = [
       const [r, ...rr] = D.reviews.topReviewers;
       const [c, ...cc] = D.reviews.topCommenters;
       const half = (label, p, unit, rest, delay, cls) => `<div class="card ${cls}" ${d(delay, 'display:flex;gap:14px;align-items:center')}>
-        ${avatar(p.login, 'lg')}
-        <div style="flex:1;min-width:0"><div class="label">${label}</div><div class="h2" style="overflow:hidden;text-overflow:ellipsis">${esc(p.login)}</div>
-        <div class="p"><strong>${count(p.count, delay * 1000 + 200)}</strong> ${unit}</div>
-        <div class="small">then ${rest.slice(0, 2).map((x) => `${esc(x.login)} (${fmt(x.count)})`).join(', ')}</div></div></div>`;
+        <span class="rank-badge">1</span>${avatar(p.login, 'md')}
+        <div style="flex:1;min-width:0"><div class="label">${label}</div><div class="h2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24px">${esc(p.login)}</div>
+        <div class="p"><strong>${count(p.count, delay * 1000 + 200)}</strong> ${unit}</div></div></div>
+        ${board(rest.slice(0, 2), { from: 2, delay: delay + 0.3 })}`;
       return `<div class="slide">
         <div class="kicker rise">The gatekeepers</div>
         <h2 class="h2 rise" ${d(0.1)}>Nothing got into <em>main</em> without them</h2>
         ${half('Most PRs reviewed', r, 'PRs reviewed', rr, 0.4, 'slide-l')}
-        ${half('Most review comments', c, 'comments left', cc, 1, 'slide-r')}
+        ${half('Most review comments', c, 'comments', cc, 1, 'slide-r')}
       </div>`;
     },
   },

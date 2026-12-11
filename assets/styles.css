@@ -212,6 +212,7 @@ a { color: inherit; }
 .card p { margin: 6px 0 0; }
 .card a { text-decoration: none; }
 .card a:hover .title { text-decoration: underline; }
+.card .rank-badge { font-size: 26px; font-weight: 800; color: var(--c1); min-width: 22px; }
 .plus { color: #7dffb0; font-family: var(--mono); font-weight: 700; }
 .minus { color: #ff7d93; font-family: var(--mono); font-weight: 700; }
 .mid.plus, .mid.minus { font-family: var(--display); font-weight: 800; }
@@ -227,6 +228,7 @@ a { color: inherit; }
 }
 .avatar.xl { width: 132px; height: 132px; border: 4px solid var(--c1); box-shadow: 0 20px 60px rgba(0, 0, 0, .4); }
 .avatar.lg { width: 84px; height: 84px; border: 3px solid var(--c1); }
+.avatar.md { width: 64px; height: 64px; border: 3px solid var(--c1); }
 .who { font-weight: 800; }
 
 /* ---------- bars ---------- */
