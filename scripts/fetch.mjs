@@ -125,14 +125,6 @@ export async function fetchYear(year, { force = false } = {}) {
   return result;
 }
 
-export async function fetchDiffChars(repo, number) {
-  const diff = await gh(['api', `repos/${repo}/pulls/${number}`, '-H', 'Accept: application/vnd.github.diff'], { raw: true });
-  let added = 0;
-  let deleted = 0;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+++') || line.startsWith('---')) continue;
-    if (line.startsWith('+')) added += line.length - 1;
-    else if (line.startsWith('-')) deleted += line.length - 1;
-  }
-  return added + deleted;
+export async function fetchDiff(repo, number) {
+  return gh(['api', `repos/${repo}/pulls/${number}`, '-H', 'Accept: application/vnd.github.diff'], { raw: true });
 }

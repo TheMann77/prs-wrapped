@@ -1,6 +1,6 @@
 {
   "year": 2026,
-  "generatedAt": "2026-12-11T12:17:13.074Z",
+  "generatedAt": "2026-12-11T14:10:17.241Z",
   "repos": [
     "communitiesuk/prsdb-webapp",
     "communitiesuk/prsdb-infra"
@@ -164,19 +164,48 @@
   },
   "smallest": {
     "repo": "prsdb-webapp",
-    "number": 1011,
-    "title": "PDJB-none: update to gitignore",
-    "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1011",
-    "author": "Bill-Haigh",
-    "avatar": "https://avatars.githubusercontent.com/u/220914731?v=4",
+    "number": 1585,
+    "title": "PDJB-NONE: Add missing space to error prefix",
+    "url": "https://github.com/communitiesuk/prsdb-webapp/pull/1585",
+    "author": "samyou-softwire",
+    "avatar": "https://avatars.githubusercontent.com/u/108681823?u=3117f389df7b2fe254be43c8cfa45044a5ed3e34&v=4",
     "additions": 1,
-    "deletions": 0,
+    "deletions": 1,
     "changedFiles": 1,
-    "createdAt": "2026-02-19T09:35:52Z",
-    "mergedAt": "2026-02-19T10:05:27Z",
-    "durationMs": 1775000,
-    "chars": 20,
-    "tiedWith": 7
+    "createdAt": "2026-07-13T17:00:17Z",
+    "mergedAt": "2026-07-14T08:37:13Z",
+    "durationMs": 56216000,
+    "chars": 1,
+    "jointWith": [
+      {
+        "repo": "prsdb-webapp",
+        "number": 2004,
+        "title": "PDJB-1771: Correct organisation invitation heading size",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2004",
+        "author": "danielledias-MT",
+        "avatar": "https://avatars.githubusercontent.com/u/290659438?v=4",
+        "additions": 1,
+        "deletions": 1,
+        "changedFiles": 1,
+        "createdAt": "2026-10-06T14:28:40Z",
+        "mergedAt": "2026-10-06T15:00:34Z",
+        "durationMs": 1914000
+      },
+      {
+        "repo": "prsdb-webapp",
+        "number": 2416,
+        "title": "PDJB-2044: Add full stop to reactivation confirmation paragraph",
+        "url": "https://github.com/communitiesuk/prsdb-webapp/pull/2416",
+        "author": "TomHanmer29",
+        "avatar": "https://avatars.githubusercontent.com/u/43523985?u=e124148d4f170b21e497ad097d445a58054ec446&v=4",
+        "additions": 1,
+        "deletions": 1,
+        "changedFiles": 1,
+        "createdAt": "2026-11-24T16:00:37Z",
+        "mergedAt": "2026-11-24T16:54:48Z",
+        "durationMs": 3251000
+      }
+    ]
   },
   "biggestCode": [
     {

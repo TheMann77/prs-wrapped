@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeAll, ticketStats, titleWords, reviewStats, fileStats, isBot } from '../scripts/compute.mjs';
+import { computeAll, ticketStats, titleWords, reviewStats, fileStats, isBot, charChange } from '../scripts/compute.mjs';
 
 let n = 0;
 const human = (login) => ({ login, __typename: 'User' });
@@ -29,8 +29,34 @@ test('ties on line count are broken by characters changed', async () => {
   const chars = { [a.number]: 40, [b.number]: 3 };
   const stats = await computeAll({ 'org/repo': { prs: [a, b, big, zero], veterans: [] } }, { year: 2026, diffChars: async (_r, num) => chars[num] });
   assert.equal(stats.smallest.number, b.number);
-  assert.equal(stats.smallest.tiedWith, 1);
+  assert.deepEqual(stats.smallest.jointWith, []);
   assert.equal(stats.biggest.number, big.number);
+});
+
+test('smallest PR is the fewest characters changed, with joint winners', async () => {
+  const oneLine = pr({ additions: 1 });
+  const tweak = pr({ additions: 1, deletions: 1, createdAt: '2026-01-01T00:00:00Z' });
+  const twin = pr({ additions: 1, deletions: 1, createdAt: '2026-02-01T00:00:00Z' });
+  const large = pr({ additions: 10 });
+  const chars = { [oneLine.number]: 20, [tweak.number]: 1, [twin.number]: 1 };
+  const fetched = [];
+  const stats = await computeAll({ 'org/repo': { prs: [large, twin, oneLine, tweak], veterans: [] } }, {
+    year: 2026,
+    diffChars: async (_r, num) => { fetched.push(num); return chars[num]; },
+  });
+  assert.equal(stats.smallest.number, tweak.number);
+  assert.equal(stats.smallest.chars, 1);
+  assert.deepEqual(stats.smallest.jointWith.map((p) => p.number), [twin.number]);
+  assert.ok(!fetched.includes(large.number), 'PRs that cannot beat the best are never fetched');
+});
+
+test('charChange counts only the characters that differ', () => {
+  const diff = (body) => `diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,3 +1,3 @@\n ctx\n${body}\n ctx`;
+  assert.equal(charChange(diff('-  retention = 7\n+  retention = 35')), 3);
+  assert.equal(charChange(diff('-Hello world\n+Hello world.')), 1);
+  assert.equal(charChange(diff('+new line')), 8);
+  assert.equal(charChange(diff('+')), 1);
+  assert.equal(charChange(diff('-same\n\\ No newline at end of file\n+same')), 1);
 });
 
 test('biggest code PRs count only source-code lines', async () => {

@@ -24,7 +24,7 @@ Bot authors (GraphQL `Bot` type, or login ending `[bot]`) are excluded from all 
 | Stat | Definition |
 |---|---|
 | Lines added / deleted | Sum of PR `additions` / `deletions` |
-| Biggest / smallest PR | `additions + deletions`; ties broken by characters changed in the diff (fetched only for tied candidates). PRs with 0 line changes are ignored for "smallest" |
+| Biggest / smallest PR | Biggest: `additions + deletions`, ties broken by characters changed. Smallest: fewest characters actually changed (per changed-line pair, common prefix/suffix stripped), ties shown as joint winners; PRs with 0 line changes ignored |
 | Longest / shortest PR | `mergedAt - createdAt` |
 | Most PRs raised | Count of PRs by author |
 | Review comments | Inline review comments (`reviews.comments`) on the PR, excluding the PR author's own |

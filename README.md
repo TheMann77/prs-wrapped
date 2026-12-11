@@ -33,7 +33,7 @@ This writes `data/2027.json` and adds the year to `data/index.json`; the site de
 
 - **Scope:** PRs *created* in the calendar year (Europe/London) and *merged* into `main`.
 - **Bots** (dependabot, renovate, anything ending `[bot]`) are excluded everywhere except the robots slide.
-- **Lines:** GitHub's additions/deletions per PR. Biggest and smallest PR are ranked by additions + deletions, with characters changed as a tie-break. PRs with 0 changed lines are ignored for "smallest". A follow-up slide ranks PRs by lines changed in source-code files only (same file types as the code-only churn slide below). It's hidden if the overall biggest PR already wins.
+- **Lines:** GitHub's additions/deletions per PR. The biggest PR is ranked by additions + deletions, with characters changed as a tie-break. The smallest PR is the one with the fewest characters actually changed. Each changed line is diffed against its pair with the common prefix and suffix stripped, so `7` → `35` counts as 3. Ties are shown as joint winners, and PRs with 0 changed lines are ignored. A follow-up slide ranks PRs by lines changed in source-code files only (same file types as the code-only churn slide below). It's hidden if the overall biggest PR already wins.
 - **Time to merge:** `mergedAt − createdAt`.
 - **Reviews:** "most reviews" counts the distinct PRs a person submitted a review on. Review comments are inline review comments, excluding the PR author's own, bot comments and pending reviews.
 - **Tickets:** `PDJB-1234` (also `pdjb 1234` and `PDJB_1234`) in the title, counted once per PR.

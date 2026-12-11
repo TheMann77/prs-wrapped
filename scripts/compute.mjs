@@ -78,6 +78,58 @@ export function extremeCandidates(prs, pick) {
   return pool.filter((p) => lines(p) === target);
 }
 
+/** Characters that actually differ in a unified diff: paired -/+ lines are compared after stripping their common prefix and suffix. */
+export function charChange(diff) {
+  let total = 0;
+  let del = [];
+  let add = [];
+  const flush = () => {
+    for (let i = 0; i < Math.max(del.length, add.length); i++) {
+      const a = del[i];
+      const b = add[i];
+      if (a == null || b == null) {
+        total += Math.max(1, (a ?? b).length);
+        continue;
+      }
+      let p = 0;
+      while (p < a.length && p < b.length && a[p] === b[p]) p++;
+      let s = 0;
+      while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
+      // Identical pairs (e.g. a newline-at-EOF change) still count as one character.
+      total += Math.max(1, a.length - p - s + (b.length - p - s));
+    }
+    del = [];
+    add = [];
+  };
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('\\')) continue;
+    if (line.startsWith('+++') || line.startsWith('---')) flush();
+    else if (line.startsWith('-')) del.push(line.slice(1));
+    else if (line.startsWith('+')) add.push(line.slice(1));
+    else flush();
+  }
+  flush();
+  return total;
+}
+
+/**
+ * The PR(s) with the fewest characters changed. Each changed line costs at least one character (a -/+ pair at least one
+ * between them), so a PR of L lines changes at least ceil(L/2) characters: we only fetch diffs that could still win.
+ */
+export async function smallestByChars(prs, diffChars) {
+  const pool = prs.filter((p) => lines(p) > 0).sort((a, b) => lines(a) - lines(b) || a.createdAt.localeCompare(b.createdAt));
+  let best = Infinity;
+  const scored = [];
+  for (const pr of pool) {
+    if (Math.ceil(lines(pr) / 2) > best) break;
+    const chars = await diffChars(pr.repo, pr.number);
+    scored.push({ pr, chars });
+    best = Math.min(best, chars);
+  }
+  const winners = scored.filter((x) => x.chars === best);
+  return winners.length ? { pr: winners[0].pr, chars: best, joint: winners.slice(1).map((x) => x.pr) } : { pr: null };
+}
+
 export function reviewStats(prs) {
   const reviewers = new Map(); // login -> Set(pr keys)
   const commenters = new Map();
@@ -277,7 +329,7 @@ export async function computeAll(rawByRepo, { year, diffChars }) {
   }
 
   const biggest = await breakTie(extremeCandidates(human, 'max'), 'max');
-  const smallest = await breakTie(extremeCandidates(human, 'min'), 'min');
+  const smallest = await smallestByChars(human, diffChars);
   const byDuration = [...human].sort((a, b) => duration(a) - duration(b));
 
   const repos = {};
@@ -309,7 +361,7 @@ export async function computeAll(rawByRepo, { year, diffChars }) {
     byRepo: repos,
     rhythm: rhythm(human),
     biggest: biggest.pr && summarise(biggest.pr, { chars: biggest.chars, tiedWith: biggest.tiedWith }),
-    smallest: smallest.pr && summarise(smallest.pr, { chars: smallest.chars, tiedWith: smallest.tiedWith }),
+    smallest: smallest.pr && summarise(smallest.pr, { chars: smallest.chars, jointWith: smallest.joint.map((p) => summarise(p)) }),
     biggestCode: biggestCodePrs(human),
     longest: byDuration.length ? summarise(byDuration.at(-1)) : null,
     shortest: byDuration.length ? summarise(byDuration[0]) : null,

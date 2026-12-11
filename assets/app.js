@@ -163,8 +163,8 @@ const SLIDES = [
       ${prCard('The Behemoth', D.biggest, `${diffStat(D.biggest)} · ${plural(D.biggest.changedFiles, 'file')}`, 0.4, 'slide-l')}
       <div class="mid rise" ${d(0.7)}>${count(D.biggest.additions + D.biggest.deletions, 700)} <span class="small">lines changed</span></div>
       <div class="pop" ${d(1.3, 'font-size:40px')}>🐜</div>
-      ${prCard('The Tiny Tweak', D.smallest, `${diffStat(D.smallest)}${D.smallest.chars != null ? ` · ${plural(D.smallest.chars, 'character')}` : ''}`, 1.4, 'slide-r')}
-      ${D.smallest.tiedWith ? `<p class="small rise" ${d(1.8)}>Edged out ${plural(D.smallest.tiedWith, 'other PR')} of the same line count on characters changed.</p>` : ''}
+      ${prCard(D.smallest.jointWith?.length ? 'The Tiny Tweaks (joint winners)' : 'The Tiny Tweak', D.smallest, `${plural(D.smallest.chars, 'character')} changed`, 1.4, 'slide-r')}
+      ${D.smallest.jointWith?.length ? `<div class="board">${D.smallest.jointWith.map((p, i) => `<a class="row slide-r" ${d(1.6 + i * 0.12)} href="${esc(p.url)}" target="_blank" rel="noopener">${avatar(p.author)}<span class="name pair wrap">${esc(p.title)}</span></a>`).join('')}</div>` : ''}
     </div>`,
   },
   {
@@ -228,7 +228,7 @@ const SLIDES = [
         <div class="pop" ${d(0.2)}>${avatar(top.login, 'xl')}</div>
         <h1 class="h1 rise" ${d(0.4)}>${esc(top.login)}</h1>
         <p class="p rise" ${d(0.6)}>raised <strong>${count(top.count, 600)}</strong> pull requests</p>
-        <div style="width:100%">${board(rest, { delay: 1 })}</div>
+        <div style="width:100%">${board(rest.slice(0, 2), { delay: 1 })}</div>
       </div>`;
     },
   },
@@ -458,6 +458,19 @@ function runCountUps(root) {
   }
 }
 
+/** Shrink a slide's content (via --fit) when it's taller than the screen, e.g. on short phones or laptop windows. */
+function fitSlide(el) {
+  const typed = [...el.querySelectorAll('[data-type]')];
+  typed.forEach((t) => { t.textContent = t.dataset.type; });
+  const cs = getComputedStyle(el);
+  const kids = [...el.children].filter((k) => getComputedStyle(k).position !== 'absolute');
+  const gaps = (parseFloat(cs.rowGap) || 0) * Math.max(0, kids.length - 1);
+  const avail = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - gaps;
+  const need = kids.reduce((s, k) => s + k.offsetHeight, 0);
+  typed.forEach((t) => { t.textContent = ''; });
+  if (need > avail) el.style.setProperty('--fit', Math.max(0.55, (avail / need) * 0.98).toFixed(3));
+}
+
 function runTypewriters(root) {
   for (const el of root.querySelectorAll('[data-type]')) {
     const text = el.dataset.type;
@@ -583,6 +596,7 @@ async function main() {
     current.dataset.id = slide.id;
     stage.querySelector('.loading')?.remove();
     stage.appendChild(current);
+    fitSlide(current);
     runCountUps(current);
     runTypewriters(current);
     if (slide.confetti) confetti(current);
