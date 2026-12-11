@@ -386,7 +386,7 @@ a.row:hover .name { text-decoration: underline; }
 .summary .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; margin-top: 12px; }
 .summary .k { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); }
 .summary .v { font-size: 19px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.summary .v.accent { color: var(--c1); }
+.summary .grid > :is(:nth-child(4n+1), :nth-child(4n)) .v { color: var(--c1); }
 .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
 html.still *, html.still *::before, html.still *::after { animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }

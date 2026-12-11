@@ -467,20 +467,20 @@ const SLIDES = [
   {
     id: 'summary', theme: 'lime', confetti: true, duration: Infinity,
     render: (D) => {
-      const cell = (k, v, accent) => `<div><div class="k">${k}</div><div class="v ${accent ? 'accent' : ''}">${v}</div></div>`;
+      const cell = (k, v) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`;
       return `<div class="slide">
         <div class="summary pop" ${d(0.1)}>
           <div class="kicker">PRS Wrapped ${D.year}</div>
           <div style="display:flex;margin-top:12px">${D.topAuthors.slice(0, 5).map((a, i) => `<span style="margin-left:${i ? -10 : 0}px">${avatar(a.login, 'md')}</span>`).join('')}</div>
           <div class="grid">
-            ${cell('Pull requests', fmt(D.totals.prs), true)}
+            ${cell('Pull requests', fmt(D.totals.prs))}
             ${cell('Lines', `+${compact(D.totals.additions)} / −${compact(D.totals.deletions)}`)}
             ${cell('Contributors', fmt(D.totals.authors))}
             ${cell('Files touched', fmt(D.files.distinctFiles))}
-            ${cell('Review comments', fmt(D.reviews.total), true)}
+            ${cell('Review comments', fmt(D.reviews.total))}
             ${cell('Median merge', shortDuration(D.totals.medianMergeMs))}
             ${cell('Busiest day', D.busiestDays?.team ? `${date(`${D.busiestDays.team.date}T12:00:00Z`)} · ${D.busiestDays.team.count} PRs` : '—')}
-            ${cell('Word of the year', esc(D.titleWords[0]?.word ?? '—'), true)}
+            ${cell('Word of the year', esc(D.titleWords[0]?.word ?? '—'))}
           </div>
         </div>
         <div class="actions rise" ${d(0.6)}>
