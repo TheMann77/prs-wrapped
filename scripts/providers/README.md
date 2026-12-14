@@ -13,21 +13,44 @@ Use one `createClient()` per wrap so all calls share that wrap's request budget.
 | --- | --- |
 | `name` | `'github'` |
 | `resolveRepo(client, ref)` | Accepts `owner/name`; returns `{ fullName, repositoryId, defaultBranch, public, webUrl }`, or `null` if missing or inaccessible. Aliases can resolve to a different canonical name. Public repos require explicit public visibility, `private: false`, and a valid REST `node_id` (the GraphQL `id`). Nonpublic resolutions have `repositoryId: null`. |
-| `countCohort(client, repo, year)` | GraphQL search count without fetching PR nodes. |
-| `fetchCohort(client, repo, year, { log } = {})` | All cohort PRs as `RawPR[]`. Searches by month, bisects windows above the search cap, and rejects incomplete or inconsistent pages instead of returning a partial cohort. |
-| `fetchVeterans(client, repos, year, logins, { max = 150 } = {})` | Distinct logins with a PR created before the year and merged into a requested default branch, or `null` above the lookup limit. Incomplete searches fail rather than classifying authors as newcomers. |
+| `countCohort(client, repo, year)` | Count of qualifying PRs without file or review hydration. |
+| `fetchCohort(client, repo, year, { log } = {})` | All cohort PRs as `RawPR[]`; rejects incomplete or inconsistent pages instead of returning a partial cohort. |
+| `fetchVeterans(client, repos, year, logins, { max = 150 } = {})` | Logins with a PR created before the year and merged into a requested default branch, or `null` if the limit prevents a verified answer. |
 | `fetchDiff(client, fullName, number, { expectedRepo } = {})` | Diff text for a positive PR number at a verified public canonical GitHub path. When supplied, `expectedRepo` also binds the read to the resolved ID and default branch. Redirects are refused; callers must still recheck source identity and visibility before using cached data or publishing. |
 | `avatarUrl(login)`, `profileUrl(login)` | GitHub URLs with the login encoded as one path segment. |
 
 Cohort and veteran lookups require resolved, public repository objects. The
 provider checks the canonical name, immutable ID and visibility of GraphQL
 repository data before using it, including search result nodes and follow-up
-pages. It also checks returned PRs against the exact default branch. Simple names use an
-unquoted `base:` qualifier; other safe names are quoted (e.g.
+pages. It also checks returned PRs against the exact default branch. The local
+CLI uses GitHub Search, breaking the cohort into month windows and bisecting
+windows above the search cap. Simple branch names use an unquoted `base:`
+qualifier; other safe names are quoted (e.g.
 `base:"release+stable"`). Names containing a double quote are unsupported
 even if valid Git refs: the provider does not attempt to escape them in search
 syntax. Backslashes, whitespace, and control characters are also rejected
 before searching.
+
+### Hosted lookup
+
+The Actions processor uses the same `github` provider name and provenance,
+but bypasses Search. Hosted read-only runs `49306764042` and `49306970972`
+showed that the installation token can verify public repositories and read
+their PR connections and detail nodes even when both Search APIs return zero.
+No new credential is needed.
+
+Preflight and cohort fetch share an in-memory index per client, source, and
+year. It walks merged PRs on the resolved default branch in descending
+creation order, stopping once it passes the start of the UTC year or reaches
+the end. Only in-year IDs are hydrated. A historical year in a very busy repo
+can exceed the 50-page scan limit before its cohort can be counted. The hosted
+4,000-PR total and the existing GraphQL, diff, and time caps still apply.
+
+Veteran lookup resumes the index and reads at most 20 additional pages across
+the requested repositories. Unless all requested logins are found, it needs
+complete older history with attributable authors to rule out prior activity.
+If that cannot be established within budget, newcomer stats are unavailable,
+not inferred from an empty Search result. Invalid data fails closed.
 
 ## Source provenance and reuse
 

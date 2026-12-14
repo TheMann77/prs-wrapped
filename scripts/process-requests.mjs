@@ -345,7 +345,7 @@ export async function runRequests({
       }
       const { rateLimit } = await client.graphql('query { rateLimit { remaining } }');
       if (!Number.isSafeInteger(rateLimit?.remaining) || rateLimit.remaining < 0) throw new Error('Invalid rate limit.');
-      // Public source rechecks use REST. A positive veteran search can cost one additional GraphQL lookup per author.
+      // Reserve quota for follow-up pages and veteran checks; transport enforces the hard request budget.
       const veteranChecks = Math.min(total, 150);
       if (rateLimit.remaining < estimateCost(total, repos.length) + 100 + veteranChecks) throw new github.DeferError();
       stats = await buildWrap({ name, repos, year, client, provider });
@@ -713,7 +713,7 @@ async function main() {
   const jobDeadline = Date.now() + JOB_TIME;
   const site = siteClient({ token, jobDeadline, limits: { graphql: Infinity, diffs: Infinity, ms: Infinity } }, config.siteRepo);
   const result = await runRequests({
-    config, site, makeClient: (options) => github.createClient({ ...options, token }),
+    config, site, provider: github.hostedGitHub, makeClient: (options) => github.createClient({ ...options, token }),
     git: createWrapCheckout(root, runGit), runId: env.GITHUB_RUN_ID, jobDeadline, log: (message) => console.error(message),
   });
   if (result?.publicationHalted) process.exitCode = 1;

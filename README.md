@@ -20,6 +20,7 @@ An animated, shareable year in review for pull requests across one or more publi
 - **Requests:** 3 per GitHub account in a rolling 24-hour window.
 - **Activity:** 10–4,000 qualifying merged PRs total (including bots), of which at least 5 must be by people, not necessarily different people.
 - **Automation budget:** Each wrap gets up to 450 GraphQL requests, 150 diff downloads, and one hour. The processor has a 170-minute job budget inside a 180-minute Actions timeout and stops starting new wraps when 75 minutes or less remain. A wrap that exceeds its own budget can be rejected as too big even if it is under the PR limit; try fewer repositories.
+- **Historical coverage:** A busy repository can exceed the hosted scan budget for an older year. If the cohort is complete but prior contributor activity cannot be verified within budget, the wrap omits newcomer stats.
 
 ### What the issue status means
 

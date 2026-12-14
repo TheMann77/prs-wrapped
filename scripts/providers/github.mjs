@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { setTimeout as sleepFor } from 'node:timers/promises';
-import { classifyRateLimit, monthWindows, splitWindow } from '../requests.mjs';
+import { classifyRateLimit, MAX_PRS, monthWindows, splitWindow } from '../requests.mjs';
 
 const API = 'https://api.github.com';
 const JSON_MEDIA = 'application/vnd.github+json';
@@ -306,7 +306,13 @@ function publicRepo(repo) {
   }
   const { owner, repoName } = repoRef(repo.fullName);
   const branch = repo.defaultBranch;
-  return { fullName: repo.fullName, repositoryId: repo.repositoryId, branch, baseQualifier: baseSearchQualifier(branch), owner, name: repoName };
+  if (typeof branch !== 'string' || !branch) throw new ApiError(0, 'Invalid GitHub default branch');
+  return { fullName: repo.fullName, repositoryId: repo.repositoryId, branch, owner, name: repoName };
+}
+
+function searchableRepo(input) {
+  const baseQualifier = baseSearchQualifier(input?.defaultBranch);
+  return { ...publicRepo(input), baseQualifier };
 }
 
 function cohortYear(year) {
@@ -328,9 +334,10 @@ const COUNT_QUERY = `query($owner: String!, $name: String!, $q: String!) {
 const SEARCH_QUERY = `query($owner: String!, $name: String!, $q: String!, $cursor: String) {
   ${REPOSITORY} search(query: $q, type: ISSUE, first: 25, after: $cursor) {
     issueCount ${PAGE} nodes { ... on PullRequest { ${PR_FIELDS} } } } }`;
-const more = (key, fields) => `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+const more = (key, fields, direct = false) => `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) { ${REPO_FIELDS}
-    pullRequest(number: $number) { number ${key}(first: 100, after: $cursor) { ${PAGE} nodes { ${fields} } } } } }`;
+    pullRequest(number: $number) { number ${direct ? 'id baseRefName' : ''}
+      ${key}(first: 100, after: $cursor) { ${PAGE} nodes { ${fields} } } } } }`;
 const MORE_FILES = more('files', FILE_FIELDS);
 const MORE_REVIEWS = more('reviews', REVIEW_FIELDS);
 const VETERAN_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
@@ -356,7 +363,7 @@ function issueCount(search) {
 const repoVariables = ({ owner, name }) => ({ owner, name });
 
 export async function countCohort(client, repo, year) {
-  const verified = publicRepo(repo);
+  const verified = searchableRepo(repo);
   const y = cohortYear(year);
   const q = searchQuery(verified, { from: `${y}-01-01`, to: `${y}-12-31` });
   const data = await client.graphql(COUNT_QUERY, { ...repoVariables(verified), q });
@@ -382,42 +389,90 @@ function nextCursor(page, seen) {
   return cursor;
 }
 
-function utcDay(timestamp) {
-  const time = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
+const ZONED_DATE_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/;
+
+function prTime(timestamp, requireZone = false) {
+  const time = typeof timestamp === 'string' && (!requireZone || ZONED_DATE_TIME.exec(timestamp)?.[0] === timestamp)
+    ? Date.parse(timestamp) : NaN;
   if (!Number.isFinite(time)) throw new ApiError(0, 'Invalid GitHub pull request date');
-  return new Date(time).toISOString().slice(0, 10);
+  return time;
 }
 
-function verifyPr(pr, repo) {
+const utcDay = (time) => new Date(time).toISOString().slice(0, 10);
+
+function verifyPr(pr, repo, direct = false) {
   verifyPublicRepository(pr.repository, repo);
   if (pr.baseRefName !== repo.branch) throw new ApiError(0, 'GitHub PR did not match the requested base branch');
-  utcDay(pr.mergedAt);
-  return utcDay(pr.createdAt);
+  prTime(pr.mergedAt, direct);
+  return prTime(pr.createdAt, direct);
 }
 
-async function completeConnection(client, repo, pr, key, query) {
+async function completeConnection(client, repo, pr, key, query, direct) {
   let page = pr[key];
   const all = [];
   const seen = new Set();
   while (true) {
     // GitHub can explicitly omit files on very large PRs; a partial list would be misleading.
     if (key === 'files' && page === null) return null;
-    all.push(...nodes(page));
+    const batch = nodes(page);
     const cursor = nextCursor(page, seen);
+    if (direct && (batch.length > 100 || (!batch.length && (all.length || cursor !== null)))) {
+      throw new ApiError(0, 'Invalid GitHub pull request connection page');
+    }
+    all.push(...batch);
     if (cursor === null) return all;
     const data = await client.graphql(query, { ...repoVariables(repo), number: pr.number, cursor });
     verifyPublicRepository(data?.repository, repo);
     const next = data.repository.pullRequest;
-    if (next?.number !== pr.number) throw new ApiError(0, 'GitHub response did not match the requested pull request');
+    if (next?.number !== pr.number || (direct && (next.id !== pr.id || next.baseRefName !== repo.branch))) {
+      throw new ApiError(0, 'GitHub response did not match the requested pull request');
+    }
     page = next[key];
   }
 }
 
 const toAuthor = (author) => author == null ? null : { login: author.login, isBot: author.__typename === 'Bot' };
 
+function checkedAuthor(author) {
+  if (author !== null && (!isObject(author) || typeof author.login !== 'string' || !author.login
+    || typeof author.__typename !== 'string' || !author.__typename)) {
+    throw new ApiError(0, 'Invalid GitHub author identity');
+  }
+  return toAuthor(author);
+}
+
+const nonnegativeInt = (value) => Number.isSafeInteger(value) && value >= 0;
+const DIRECT_MORE_FILES = more('files', FILE_FIELDS, true);
+const DIRECT_MORE_REVIEWS = more('reviews', REVIEW_FIELDS, true);
+
+async function rawPullRequest(client, repo, pr, direct = false) {
+  const author = direct ? checkedAuthor(pr.author) : toAuthor(pr.author);
+  if (direct && (![pr.additions, pr.deletions, pr.changedFiles].every(nonnegativeInt) || typeof pr.title !== 'string'
+    || !sameRepo(pr.url, `https://github.com/${repo.fullName}/pull/${pr.number}`))) {
+    throw new ApiError(0, 'Invalid GitHub pull request data');
+  }
+  const files = await completeConnection(client, repo, pr, 'files', direct ? DIRECT_MORE_FILES : MORE_FILES, direct);
+  if (files !== null && files.length !== pr.changedFiles) throw new ApiError(0, 'GitHub PR file list was incomplete');
+  const reviews = await completeConnection(client, repo, pr, 'reviews', direct ? DIRECT_MORE_REVIEWS : MORE_REVIEWS, direct);
+  if (direct && (files?.some(({ path, additions, deletions }) =>
+    typeof path !== 'string' || !path || !nonnegativeInt(additions) || !nonnegativeInt(deletions))
+    || reviews.some(({ state, submittedAt, comments }) => typeof state !== 'string' || !state
+      || (submittedAt !== null && (typeof submittedAt !== 'string' || !Number.isFinite(Date.parse(submittedAt))))
+      || !nonnegativeInt(comments?.totalCount)))) {
+    throw new ApiError(0, 'Invalid GitHub pull request files or reviews');
+  }
+  return {
+    repo: repo.fullName, number: pr.number, title: pr.title, url: pr.url, createdAt: pr.createdAt, mergedAt: pr.mergedAt,
+    additions: pr.additions, deletions: pr.deletions, changedFiles: pr.changedFiles, author,
+    files: files === null ? null : files.map(({ path, additions, deletions }) => ({ path, additions, deletions })),
+    reviews: reviews.map((r) => ({ author: direct ? checkedAuthor(r.author) : toAuthor(r.author),
+      state: r.state, submittedAt: r.submittedAt, comments: { totalCount: r.comments.totalCount } })),
+  };
+}
+
 /** Every PR created in the given UTC calendar year and merged into the default branch. */
 export async function fetchCohort(client, repo, year, { log = () => {} } = {}) {
-  const verified = publicRepo(repo);
+  const verified = searchableRepo(repo);
   const found = new Map();
   const drift = () => new ApiError(0, 'GitHub cohort search changed or was incomplete');
 
@@ -443,7 +498,7 @@ export async function fetchCohort(client, repo, year, { log = () => {} } = {}) {
       if (expected !== total) throw drift();
       for (const pr of nodes(data.search)) {
         if (!positiveInt(pr.number) || found.has(pr.number)) throw drift();
-        const day = verifyPr(pr, verified);
+        const day = utcDay(verifyPr(pr, verified));
         if (day < window.from || day > window.to) throw drift();
         found.set(pr.number, pr);
       }
@@ -458,15 +513,7 @@ export async function fetchCohort(client, repo, year, { log = () => {} } = {}) {
   for (const window of monthWindows(cohortYear(year))) await collect(window);
   const out = [];
   for (const pr of found.values()) {
-    const files = await completeConnection(client, verified, pr, 'files', MORE_FILES);
-    if (files !== null && files.length !== pr.changedFiles) throw new ApiError(0, 'GitHub PR file list was incomplete');
-    const reviews = await completeConnection(client, verified, pr, 'reviews', MORE_REVIEWS);
-    out.push({
-      repo: verified.fullName, number: pr.number, title: pr.title, url: pr.url, createdAt: pr.createdAt, mergedAt: pr.mergedAt,
-      additions: pr.additions, deletions: pr.deletions, changedFiles: pr.changedFiles, author: toAuthor(pr.author),
-      files: files === null ? null : files.map(({ path, additions, deletions }) => ({ path, additions, deletions })),
-      reviews: reviews.map((r) => ({ author: toAuthor(r.author), state: r.state, submittedAt: r.submittedAt, comments: { totalCount: r.comments.totalCount } })),
-    });
+    out.push(await rawPullRequest(client, verified, pr));
   }
   return out;
 }
@@ -484,7 +531,7 @@ export async function fetchVeterans(client, repos, year, logins, { max = 150 } =
   const y = cohortYear(year);
   const byBranch = new Map();
   for (const input of repos) {
-    const repo = publicRepo(input);
+    const repo = searchableRepo(input);
     if (!byBranch.has(repo.branch)) byBranch.set(repo.branch, []);
     byBranch.get(repo.branch).push(repo);
   }
@@ -531,7 +578,7 @@ export async function fetchVeterans(client, repos, year, logins, { max = 150 } =
       const data = await client.graphql(VETERAN_QUERY, { ...repoVariables(repo), number: hit.number });
       verifyPublicRepository(data?.repository, repo);
       const pr = data.repository.pullRequest;
-      if (pr?.number !== hit.number || !sameRepo(pr.author?.login, key) || verifyPr(pr, repo) >= `${y}-01-01`) {
+      if (pr?.number !== hit.number || !sameRepo(pr.author?.login, key) || utcDay(verifyPr(pr, repo)) >= `${y}-01-01`) {
         throw new ApiError(0, 'GitHub PR did not match the veteran search');
       }
       veterans.push(login);
@@ -550,3 +597,152 @@ export async function fetchDiff(client, fullName, number, { expectedRepo } = {})
   await checkPublicPath(client, fullName, expected);
   return client.diff(`/repos/${path}/pulls/${number}`, { followRedirects: false });
 }
+
+const INDEX_PAGE_SIZE = 100;
+const MAX_INDEX_PAGES = 50;
+const MAX_HISTORY_PAGES = 20;
+const HYDRATION_BATCH = 25;
+const INDEX_QUERY = `query($owner: String!, $name: String!, $branch: String!, $first: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) { ${REPO_FIELDS} defaultBranchRef { name }
+    pullRequests(states: [MERGED], baseRefName: $branch, orderBy: {field: CREATED_AT, direction: DESC},
+      first: $first, after: $cursor) {
+      ${PAGE} nodes { id number baseRefName createdAt mergedAt author { login __typename } }
+    } } }`;
+const HYDRATE_QUERY = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { id ${PR_FIELDS} } } }`;
+const directIndexes = new WeakMap();
+
+async function readDirectPage(client, repo, scan) {
+  const data = await client.graphql(INDEX_QUERY, {
+    ...repoVariables(repo), branch: repo.branch, first: INDEX_PAGE_SIZE, cursor: scan.cursor,
+  });
+  const repository = data?.repository;
+  verifyPublicRepository(repository, repo);
+  if (repository.defaultBranchRef?.name !== repo.branch) {
+    throw new ApiError(0, 'GitHub response did not match the requested default branch');
+  }
+  const page = repository.pullRequests;
+  const batch = nodes(page);
+  const continuing = scan.cursor !== null;
+  scan.cursor = nextCursor(page, scan.cursors);
+  if (batch.length > INDEX_PAGE_SIZE || (!batch.length && (continuing || scan.cursor !== null))) {
+    throw new ApiError(0, 'Invalid GitHub repository pull request page');
+  }
+  return batch.map((pr) => {
+    const time = prTime(pr.createdAt, true);
+    if (!isRepositoryId(pr.id) || !positiveInt(pr.number) || scan.ids.has(pr.id) || scan.numbers.has(pr.number)
+      || time > scan.latest || pr.baseRefName !== repo.branch) {
+      throw new ApiError(0, 'Invalid GitHub repository pull request identity or order');
+    }
+    prTime(pr.mergedAt, true);
+    scan.latest = time;
+    scan.ids.add(pr.id);
+    scan.numbers.add(pr.number);
+    return { id: pr.id, number: pr.number, time, author: checkedAuthor(pr.author) };
+  });
+}
+
+async function scanCohort(client, repo, year) {
+  const scan = { cursor: null, latest: Infinity, ids: new Set(), numbers: new Set(), cursors: new Set() };
+  const from = Date.UTC(year, 0, 1);
+  const until = Date.UTC(year + 1, 0, 1);
+  const cohort = [];
+  for (let n = 0; n < MAX_INDEX_PAGES; n++) {
+    const older = [];
+    for (const { id, number, time, author } of await readDirectPage(client, repo, scan)) {
+      if (time < from) older.push(author);
+      else if (time < until) {
+        cohort.push({ id, number, time });
+        if (cohort.length > MAX_PRS) throw new TooBigError('too many merged PRs in the requested year');
+      }
+    }
+    if (older.length || scan.cursor === null) return { cohort, older, scan };
+  }
+  throw new TooBigError('needs more repository PR pages to verify the requested year');
+}
+
+function directIndex(client, repo, year) {
+  const key = JSON.stringify([repo.fullName.toLowerCase(), repo.repositoryId, repo.branch, cohortYear(year)]);
+  if (!directIndexes.has(client)) directIndexes.set(client, new Map());
+  const indexes = directIndexes.get(client);
+  if (!indexes.has(key)) indexes.set(key, scanCohort(client, repo, year));
+  return indexes.get(key);
+}
+
+async function countHostedCohort(client, input, year) {
+  return (await directIndex(client, publicRepo(input), year)).cohort.length;
+}
+
+async function fetchHostedCohort(client, input, year, { log = () => {} } = {}) {
+  const repo = publicRepo(input);
+  const { cohort } = await directIndex(client, repo, year);
+  const out = [];
+  for (let offset = 0; offset < cohort.length; offset += HYDRATION_BATCH) {
+    const batch = cohort.slice(offset, offset + HYDRATION_BATCH);
+    const data = await client.graphql(HYDRATE_QUERY, { ids: batch.map(({ id }) => id) });
+    const returned = new Map(nodes(data).map((pr) => [pr.id, pr]));
+    if (returned.size !== batch.length || returned.size !== data.nodes.length) {
+      throw new ApiError(0, 'Incomplete GitHub pull request hydration');
+    }
+    // Verify the whole response before following any file or review cursor.
+    for (const { id, number, time } of batch) {
+      const pr = returned.get(id);
+      if (pr?.number !== number || verifyPr(pr, repo, true) !== time) {
+        throw new ApiError(0, 'GitHub response did not match the indexed pull request');
+      }
+    }
+    for (const { id } of batch) out.push(await rawPullRequest(client, repo, returned.get(id), true));
+    log(`  ${repo.fullName}: ${out.length} PRs`);
+  }
+  return out;
+}
+
+async function fetchHostedVeterans(client, repos, year, logins, { max = 150 } = {}) {
+  cohortYear(year);
+  const requested = [...new Set(logins)];
+  for (const login of requested) {
+    if (typeof login !== 'string' || SEARCH_LOGIN.exec(login)?.[0] !== login) throw new ApiError(0, 'Invalid GitHub author login');
+  }
+  if (!nonnegativeInt(max)) throw new ApiError(0, 'Invalid GitHub veteran lookup limit');
+  const missing = new Set(requested.map((login) => login.toLowerCase()));
+  if (missing.size > Math.min(max, 150)) return null;
+  if (!missing.size) return [];
+
+  let unknownAuthor = false;
+  const record = (author) => {
+    if (author === null) unknownAuthor = true;
+    else if (!author.isBot) missing.delete(author.login.toLowerCase());
+  };
+  const pending = [];
+  for (const input of repos) {
+    const repo = publicRepo(input);
+    const { older, scan } = await directIndex(client, repo, year);
+    for (const author of older) record(author);
+    if (scan.cursor !== null) pending.push({ repo, scan });
+  }
+  let remaining = MAX_HISTORY_PAGES;
+  for (const { repo, scan } of pending) {
+    if (!missing.size) break;
+    const history = {
+      ...scan, ids: new Set(scan.ids), numbers: new Set(scan.numbers), cursors: new Set(scan.cursors),
+    };
+    while (history.cursor !== null && missing.size) {
+      if (remaining-- === 0) return null;
+      let rows;
+      try {
+        rows = await readDirectPage(client, repo, history);
+      } catch (error) {
+        if (error instanceof TooBigError) return null;
+        throw error;
+      }
+      for (const { author } of rows) record(author);
+    }
+  }
+  if (unknownAuthor && missing.size) return null;
+  return requested.filter((login) => !missing.has(login.toLowerCase()));
+}
+
+/** GitHub Actions uses repository connections rather than installation-token Search. */
+export const hostedGitHub = Object.freeze({
+  name, avatarUrl, profileUrl, resolveRepo, fetchDiff,
+  countCohort: countHostedCohort, fetchCohort: fetchHostedCohort, fetchVeterans: fetchHostedVeterans,
+});
