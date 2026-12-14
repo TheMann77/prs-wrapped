@@ -424,3 +424,65 @@ html.still .seg.current i { animation-duration: var(--dur, 8s) !important; }
   .bubbles, .confetti { display: none; }
   .seg.current i { animation-duration: var(--dur, 8s) !important; }
 }
+
+/* ---------- create page ---------- */
+html.creating { height: auto; overflow: auto; }
+html.creating body { height: auto; overflow: visible; }
+html.creating .backdrop { inset: 0; }
+.create {
+  position: relative;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 48px;
+  align-items: center;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+.create-copy { display: flex; flex-direction: column; gap: 18px; }
+.create .lede { max-width: 34em; font-size: 19px; }
+.create-form, .create-form label, .create-form fieldset, .create .repos {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.create-form { gap: 14px; }
+.create-form label { gap: 6px; }
+.create-form label, .create-form legend { font-weight: 600; font-size: 14px; }
+.create-form fieldset { gap: 8px; border: 0; padding: 0; margin: 0; }
+.create-form fieldset p { margin: 0; }
+.create-form input {
+  min-width: 0;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink);
+  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.create :focus-visible { outline: 2px solid var(--c1); outline-offset: 2px; }
+.create .repos { gap: 8px; }
+.create .repo-row { display: flex; align-items: end; gap: 8px; }
+.create .repo-row label { flex: 1; }
+.create .add-repo { align-self: flex-start; }
+.create button:disabled { opacity: .55; cursor: not-allowed; }
+.create .errors, .create-config-error { color: #ffabab; }
+.create .errors { margin: 0; padding-left: 18px; }
+.create .fallback-link { display: inline-block; margin-top: 4px; color: var(--c1); text-decoration: underline; }
+.create .how { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.create .fine { margin: 0; }
+.create .phone {
+  aspect-ratio: 9 / 19.5;
+  border-radius: 36px;
+  overflow: hidden;
+  border: 6px solid #1c1c26;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
+  background: #0b0b12;
+}
+.create .phone iframe { width: 100%; height: 100%; border: 0; display: block; }
+@media (max-width: 860px) {
+  .create { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 24px 16px; }
+  .create .phone { order: -1; width: min(300px, 80vw); justify-self: center; }
+}
