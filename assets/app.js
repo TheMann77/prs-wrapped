@@ -151,6 +151,14 @@ const hasBiggest = (D) => D.biggest && !D.biggest.tieUnresolved;
 const samePr = (a, b) => a.repo === b.repo && a.number === b.number;
 const sameFile = (a, b) => a.repo === b.repo && a.path === b.path;
 
+function showCodeWinner({ biggest, biggestCode }) {
+  const top = biggestCode?.[0];
+  if (!biggest || !top) return false;
+  const peers = biggest.jointWith ?? [];
+  const overall = biggest.tieUnresolved ? peers : [biggest, ...peers];
+  return overall.length > 0 && !overall.some((pr) => samePr(pr, top));
+}
+
 const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
   {
     id: 'intro', theme: 'lime', confetti: true, duration: 7000,
@@ -204,20 +212,29 @@ const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
   },
   {
     id: 'size', theme: 'orange', duration: 11000, when: (D) => hasBiggest(D) && Number.isFinite(D.smallest?.chars),
-    render: (D) => `<div class="slide">
-      <div class="kicker rise">Size matters</div>
-      <h2 class="h2 rise" ${d(0.1)}>The <em>biggest</em> and the <em>smallest</em></h2>
-      <div class="pop" ${d(0.3, 'font-size:64px')}>🐘</div>
-      ${prCard('The Behemoth', D.biggest, `${diffStat(D.biggest)} · ${plural(D.biggest.changedFiles, 'file')}`, 0.4, 'slide-l')}
-      <div class="mid rise" ${d(0.7)}>${count(D.biggest.additions + D.biggest.deletions, 700)} <span class="small">lines changed</span></div>
-      <div class="pop" ${d(1.3, 'font-size:40px')}>🐜</div>
-      ${prCard(D.smallest.jointWith?.length ? 'The Tiny Tweaks (joint winners)' : 'The Tiny Tweak', D.smallest, `${plural(D.smallest.chars, 'character')} changed`, 1.4, 'slide-r')}
-      ${D.smallest.jointWith?.length ? `<div class="board">${D.smallest.jointWith.map((p, i) => prLink(p, `${avatar(p.author)}<span class="name pair wrap">${esc(p.title)}</span>`, ` class="row slide-r" ${d(1.6 + i * 0.12)}`)).join('')}</div>` : ''}
-    </div>`,
+    render: (D) => {
+      const joint = D.biggest.jointWith;
+      const largest = joint?.length ? `<div class="card slide-l" ${d(0.4)}>
+        <div class="label">The Behemoths (joint winners)</div>
+        <div class="board size-ties" role="group" aria-label="Joint biggest pull requests" tabindex="0">
+          ${[D.biggest, ...joint].map((p) => prLink(p, `${avatar(p.author)}<span class="name pair wrap">${esc(p.title)}<br><span class="small mono">${esc(repoLabel(p.repo))}#${prNumber(p.number)}</span></span>`, ' class="row"')).join('')}
+        </div>
+      </div>` : prCard('The Behemoth', D.biggest, `${diffStat(D.biggest)} · ${plural(D.biggest.changedFiles, 'file')}`, 0.4, 'slide-l');
+      return `<div class="slide">
+        <div class="kicker rise">Size matters</div>
+        <h2 class="h2 rise" ${d(0.1)}>The <em>biggest</em> and the <em>smallest</em></h2>
+        <div class="pop" ${d(0.3, 'font-size:64px')}>🐘</div>
+        ${largest}
+        <div class="mid rise" ${d(0.7)}>${count(D.biggest.additions + D.biggest.deletions, 700)} <span class="small">lines changed</span></div>
+        <div class="pop" ${d(1.3, 'font-size:40px')}>🐜</div>
+        ${prCard(D.smallest.jointWith?.length ? 'The Tiny Tweaks (joint winners)' : 'The Tiny Tweak', D.smallest, `${plural(D.smallest.chars, 'character')} changed`, 1.4, 'slide-r')}
+        ${D.smallest.jointWith?.length ? `<div class="board">${D.smallest.jointWith.map((p, i) => prLink(p, `${avatar(p.author)}<span class="name pair wrap">${esc(p.title)}</span>`, ` class="row slide-r" ${d(1.6 + i * 0.12)}`)).join('')}</div>` : ''}
+      </div>`;
+    },
   },
   {
     id: 'size-code', theme: 'pink', duration: 10000,
-    when: (D) => hasBiggest(D) && D.biggestCode?.[0] && !samePr(D.biggestCode[0], D.biggest),
+    when: showCodeWinner,
     render: (D) => {
       const [top, ...rest] = D.biggestCode;
       const code = { additions: top.codeAdditions, deletions: top.codeDeletions };
@@ -501,11 +518,18 @@ const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
       const three = entries.length === 3;
       const anim = three ? ['slide-l', 'rise', 'slide-r'] : ['slide-l', 'slide-r'];
       const rows = [['Pull requests', 'prs', fmt], ['Lines added', 'additions', fmt], ['Lines deleted', 'deletions', fmt], ['Contributors', 'authors', fmt], ['Median merge', 'medianMergeMs', shortDuration]];
-      return `<div class="slide">
+      return `<div class="slide comparison">
         <div class="kicker rise">Head to head</div>
-        <h2 class="h2 rise" ${d(0.1)}>${entries.map(([r]) => `<em>${esc(repoLabel(r))}</em>`).join(' vs ')}</h2>
+        <h2 class="h2 rise versus-heading${three ? ' three' : ''}" ${d(0.1)}>${entries.map(([r]) => `<em>${esc(repoLabel(r))}</em>`).join(' vs ')}</h2>
         ${rows.map(([label, key, f], i) => `<div class="versus${three ? ' three' : ''}">
-          ${entries.map(([, s], j) => `<div class="card ${anim[j]}" ${d(0.3 + i * 0.15)}><div class="label">${label}</div><div class="h2" style="margin-top:4px">${f(s?.[key])}</div></div>`).join('')}
+          ${three ? `<div class="versus-metric rise" ${d(0.3 + i * 0.15)}>${label}</div>` : ''}
+          ${entries.map(([, s], j) => {
+            const value = f(s?.[key]);
+            return `<div class="card ${anim[j]}" ${d(0.3 + i * 0.15)}>
+              ${three ? '' : `<div class="label">${label}</div>`}
+              <div class="h2 versus-value">${three ? value.replaceAll(',', ',<wbr>') : value}</div>
+            </div>`;
+          }).join('')}
         </div>`).join('')}
       </div>`;
     },
@@ -714,6 +738,7 @@ async function main() {
   brand.textContent = `${D.meta.name} `;
   brand.append(bold, ` ${D.year}`);
   document.title = `${D.meta.name} Wrapped ${D.year}`;
+  brand.title = document.title;
   progress.hidden = pauseBtn.hidden = hint.hidden = false;
   progress.innerHTML = slides.map(() => '<div class="seg"><i></i></div>').join('');
   const segs = [...progress.children];
@@ -802,14 +827,14 @@ async function main() {
   let holdTimer = null;
   let held = false;
   player.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('a, button')) return;
+    if (e.target.closest('a, button, .size-ties')) return;
     downAt = performance.now();
     held = false;
     holdTimer = setTimeout(() => { held = true; setPaused(true); }, HOLD_MS);
   });
   player.addEventListener('pointerup', (e) => {
     clearTimeout(holdTimer);
-    if (e.target.closest('a, button')) return;
+    if (e.target.closest('a, button, .size-ties')) return;
     if (held) { setPaused(false); return; }
     if (!downAt) return;
     downAt = 0;

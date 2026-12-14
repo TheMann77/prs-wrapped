@@ -53,6 +53,16 @@ test('versus uses three columns only for three repositories; four skip the slide
   assert.equal(find(data, 'versus'), undefined);
 });
 
+test('three-repo comparisons share one label for each row and keep the full counts', () => {
+  const additions = [953_728, 2_500_000, 42];
+  const data = wrap({ byRepo: Object.fromEntries(repos.map((r, i) => [r, { additions: additions[i] }])) });
+  const html = find(data, 'versus').render();
+  for (const label of ['Pull requests', 'Lines added', 'Lines deleted', 'Contributors', 'Median merge']) {
+    assert.equal(html.split(label).length - 1, 1, label);
+  }
+  assert.match(html.replaceAll('<wbr>', ''), /Lines added[\s\S]+>953,728<[\s\S]+>2,500,000<[\s\S]+>42</);
+});
+
 test('unavailable rankings and review data skip their slides without inventing file totals', () => {
   const data = wrap({ meta: { name: 'Solo', repos: [repos[0]], provider: 'github' } });
   assert.deepEqual(player.createSlideDeck(data).map((slide) => slide.id), ['intro', 'summary']);
@@ -84,6 +94,35 @@ test('code stories compare repo as well as PR number or file path', () => {
   data.files.topCodeByLines[0].repo = file.repo;
   assert.equal(find(data, 'size-code'), undefined);
   assert.equal(find(data, 'file-code'), undefined);
+});
+
+test('the code winner still appears when it is different from all unresolved overall line leaders', () => {
+  const second = { ...pr, repo: repos[1], title: 'Second line leader' };
+  const code = { ...pr, repo: repos[2], title: 'Independent code winner', codeLines: 5 };
+  const data = wrap({
+    biggest: { tieUnresolved: true, lines: 10, tiedWith: 1, jointWith: [pr, second] },
+    biggestCode: [code],
+  });
+  assert.match(find(data, 'size-code')?.render() ?? '', /Independent code winner/);
+  for (const overall of [pr, second]) {
+    data.biggestCode[0] = { ...code, repo: overall.repo, number: overall.number };
+    assert.equal(find(data, 'size-code'), undefined);
+  }
+});
+
+test('measured biggest ties name every joint winner and do not repeat one as the code winner', () => {
+  const first = { ...pr, title: 'First measured winner', additions: 10, deletions: 1 };
+  const second = { ...first, repo: repos[1], title: 'Second measured winner' };
+  const third = { ...first, repo: repos[2], title: 'Third measured winner' };
+  const data = wrap({
+    biggest: { ...first, chars: 100, tiedWith: 3, jointWith: [second, third] },
+    biggestCode: [{ ...second, codeLines: 5 }],
+    smallest: { ...pr, number: 10, chars: 1 },
+  });
+  const html = find(data, 'size').render();
+  assert.match(html, /joint winners[\s\S]+First measured winner[\s\S]+Second measured winner[\s\S]+Third measured winner/);
+  assert.doesNotMatch(html, />The Behemoth</);
+  assert.equal(find(data, 'size-code'), undefined);
 });
 
 test('demo avatars are local and every PR link branch uses plain titles', () => {
