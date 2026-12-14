@@ -43,7 +43,7 @@ export function slug(name) {
     .replace(/^-|-$/g, '').slice(0, 30).replace(/-$/, '') || 'wrap';
 }
 
-const repoKey = (repos) => repos.map((repo) => repo.toLowerCase()).sort().join(',');
+const repoKey = (repos) => [...new Set(repos.map((repo) => repo.toLowerCase()))].sort().join(',');
 
 export function wrapId(name, fullNames, year) {
   const key = `${String(name).trim().toLowerCase()}|${repoKey(fullNames)}|${year}`;
@@ -102,6 +102,7 @@ export function findReusable(wraps, { id, year, fullNames }, now = new Date()) {
   return sibling ? { kind: 'sibling', wrap: sibling } : null;
 }
 
+// Callers must deduplicate case-insensitive canonical names after resolving aliases, before counting PRs and repos.
 export const estimateCost = (totalPrs, repoCount) => Math.ceil(totalPrs / 25) + 12 * repoCount + 20;
 
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -130,15 +131,50 @@ function secondsToMs(value) {
   return Number.isFinite(ms) ? ms : null;
 }
 
+const HTTP_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const HTTP_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function httpDateMs(value, now) {
+  if (typeof value !== 'string') return null;
+  // RFC 9110 HTTP-date: IMF-fixdate, RFC 850, or asctime (implicitly UTC).
+  const parts = (
+    /^(?<weekday>[A-Z][a-z]{2}), (?<day>\d{2}) (?<month>[A-Z][a-z]{2}) (?<year>\d{4}) (?<time>\d\d:\d\d:\d\d) GMT$/.exec(value)
+    ?? /^(?<weekday>[A-Z][a-z]+), (?<day>\d{2})-(?<month>[A-Z][a-z]{2})-(?<year>\d{2}) (?<time>\d\d:\d\d:\d\d) GMT$/.exec(value)
+    ?? /^(?<weekday>[A-Z][a-z]{2}) (?<month>[A-Z][a-z]{2}) (?<day>[ \d]\d) (?<time>\d\d:\d\d:\d\d) (?<year>\d{4})$/.exec(value)
+  )?.groups;
+  if (!parts) return null;
+
+  const { weekday, day, month, year, time } = parts;
+  const monthNumber = HTTP_MONTHS.indexOf(month) + 1;
+  if (!monthNumber) return null;
+  const monthDay = `${String(monthNumber).padStart(2, '0')}-${day.trim().padStart(2, '0')}`;
+  let fullYear = Number(year);
+  const twoDigitYear = year.length === 2;
+  if (twoDigitYear) {
+    const current = new Date(now);
+    const cutoffYear = current.getUTCFullYear() + 50;
+    fullYear += Math.floor(cutoffYear / 100) * 100;
+    if (fullYear > cutoffYear || (fullYear === cutoffYear && `${monthDay}T${time}` > current.toISOString().slice(5, 19))) {
+      fullYear -= 100;
+    }
+  }
+  if (fullYear < 1900) return null;
+
+  const leapSecond = time === '23:59:60';
+  const iso = `${fullYear}-${monthDay}T${leapSecond ? '23:59:59' : time}.000Z`;
+  const date = new Date(iso);
+  // Date can normalize out-of-range calendar days, so require a round trip.
+  if (!Number.isFinite(date.getTime()) || date.toISOString() !== iso) return null;
+  const dayName = HTTP_WEEKDAYS[date.getUTCDay()];
+  if (weekday !== (twoDigitYear ? dayName : dayName.slice(0, 3))) return null;
+  return date.getTime() + (leapSecond ? 1000 : 0);
+}
+
 function retryWait(retryAfter, now, attempt) {
   const seconds = secondsToMs(retryAfter);
   if (seconds !== null) return seconds;
-  if (retryAfter) {
-    const date = new Date(retryAfter);
-    if (date.toUTCString() === retryAfter && Number.isFinite(date.getTime())) {
-      return Math.max(0, date.getTime() - now);
-    }
-  }
+  const date = httpDateMs(retryAfter, now);
+  if (date !== null) return Math.max(0, date - now);
   return Math.min(60_000 * 2 ** attempt, 480_000);
 }
 

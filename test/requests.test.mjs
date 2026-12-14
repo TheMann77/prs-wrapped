@@ -209,6 +209,11 @@ test('wrapId is stable across name whitespace, case and repo order but changes w
   assert.notEqual(wrapId('Team B', ['o/api', 'o/web'], 2026), id);
 });
 
+test('wrapId does not change when aliases resolve to the same canonical repository', () => {
+  const id = wrapId('Team', ['o/api', 'o/web'], 2026);
+  assert.equal(wrapId('Team', ['O/Web', 'o/api', 'o/web'], 2026), id);
+});
+
 test('wrap slugs are hyphen-safe and bounded and fall back for names without ASCII alphanumerics', () => {
   assert.equal(slug(`${'X'.repeat(29)} & z`), 'x'.repeat(29));
   assert.equal(slug('資料'), 'wrap');
@@ -283,6 +288,20 @@ test('findReusable prefers a matching same wrap and only reuses usable non-demo 
   assert.equal(findReusable([wrap('target', { demo: true })], request, now), null);
 });
 
+test('findReusable matches the distinct canonical repositories on both sides', () => {
+  const now = new Date('2027-03-01T00:00:00Z');
+  const wrap = {
+    id: 'target',
+    stats: { meta: { repos: ['O/Web', 'o/api', 'o/web'], year: 2027, generatedAt: '2027-02-25T00:00:00Z' } },
+  };
+  const request = { id: 'target', year: 2027, fullNames: ['o/web', 'O/API'] };
+  assert.deepEqual(findReusable([wrap], request, now), { kind: 'same', wrap });
+  const sibling = { ...wrap, id: 'sibling', stats: { meta: { ...wrap.stats.meta, repos: request.fullNames } } };
+  assert.deepEqual(findReusable([sibling], { ...request, fullNames: wrap.stats.meta.repos }, now), {
+    kind: 'sibling', wrap: sibling,
+  });
+});
+
 test('estimateCost rounds page counts up before adding per-repository and fixed costs', () => {
   assert.equal(estimateCost(1560, 2), 107);
   assert.equal(estimateCost(50, 1), 34);
@@ -345,6 +364,47 @@ test('generic 429 uses valid Retry-After seconds or HTTP dates and caps fallback
   assert.deepEqual(rateLimit(429, {}, { 'retry-after': '-1' }, 1), { kind: 'secondary', waitMs: 120_000 });
   assert.deepEqual(rateLimit(429, {}, { 'retry-after': 'not a date' }, 9), { kind: 'secondary', waitMs: 480_000 });
   assert.deepEqual(rateLimit(429, {}), { kind: 'secondary', waitMs: 60_000 });
+});
+
+for (const [format, header] of [
+  ['delay seconds', '720'],
+  ['IMF-fixdate', 'Sun, 01 Feb 2026 00:12:00 GMT'],
+  ['RFC 850', 'Sunday, 01-Feb-26 00:12:00 GMT'],
+  ['asctime', 'Sun Feb  1 00:12:00 2026'],
+]) {
+  test(`Retry-After ${format} can exceed the fallback backoff cap`, () => {
+    assert.deepEqual(rateLimit(429, {}, { 'retry-after': header }, 9), { kind: 'secondary', waitMs: 720_000 });
+  });
+}
+
+test('Retry-After RFC 850 dates roll back a century only when more than 50 years ahead', () => {
+  assert.deepEqual(rateLimit(429, {}, { 'retry-after': 'Saturday, 01-Feb-76 00:00:00 GMT' }), {
+    kind: 'secondary', waitMs: Date.parse('2076-02-01T00:00:00Z') - rateNow,
+  });
+  assert.deepEqual(rateLimit(429, {}, { 'retry-after': 'Sunday, 01-Feb-76 00:00:01 GMT' }), {
+    kind: 'secondary', waitMs: 0,
+  });
+});
+
+test('Retry-After accepts an asctime date with a two-digit day and a leap second', () => {
+  const headers = new Headers({ 'retry-after': 'Sat Dec 31 23:59:60 2016' });
+  const now = Date.parse('2016-12-31T23:59:59Z');
+  assert.deepEqual(classifyRateLimit({ status: 429, headers }, { now }), { kind: 'secondary', waitMs: 1000 });
+});
+
+test('Retry-After falls back for non-HTTP date strings and malformed HTTP dates', () => {
+  for (const header of [
+    '2026-02-01T00:12:00Z',
+    'February 1, 2026 00:12:00 GMT',
+    'Sun Feb 1 00:12:00 2026',
+    'Sun Feb  1 00:12:00 2026 GMT',
+    'Sunday, 01-Feb-26 00:12:00 UTC',
+    'Mon, 01 Feb 2026 00:12:00 GMT',
+    'Tuesday, 31-Feb-26 00:12:00 GMT',
+    'Sun, 01 Feb 2026 24:00:00 GMT',
+  ]) {
+    assert.deepEqual(rateLimit(429, {}, { 'retry-after': header }, 1), { kind: 'secondary', waitMs: 120_000 }, header);
+  }
 });
 
 test('classifyRateLimit ignores data titles and unrelated errors', () => {
