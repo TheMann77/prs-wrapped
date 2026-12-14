@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normaliseRepoRef, validateRequest } from '../assets/shared/validate.js';
 import { shortRepoLabels } from '../assets/shared/labels.js';
+import {
+  parseIssueBody, slug, wrapId, capExceeded, reuseDecision, findReusable,
+  estimateCost, monthWindows, splitWindow, classifyRateLimit,
+} from '../scripts/requests.mjs';
 
 const NOW = new Date('2026-01-01T00:00:00Z');
 const valid = { name: 'Team', repos: ['a/b'], year: 2026 };
@@ -171,4 +175,171 @@ test('shortRepoLabels returns an empty Map for an empty list', () => {
 
 test('shortRepoLabels does not strip a trailing hyphen if that would leave an empty label', () => {
   assert.deepEqual([...shortRepoLabels(['x/my-app-', 'x/my-app-api']).values()], ['app-', 'app-api']);
+});
+
+test('parseIssueBody reads known headings case-insensitively and preserves repository lines', () => {
+  const body = [
+    'Intro', '### wRaP NaMe', '', ' Team ', '', '### Repositories', '',
+    ' o/web ', '', 'not a repo', ' https://github.com/o/api ', '',
+    '### Notes', 'Ignore this', '### yEaR', '', ' 2026 ',
+  ].join('\r\n');
+  assert.deepEqual(parseIssueBody(body), {
+    name: 'Team', repos: ['o/web', 'not a repo', 'https://github.com/o/api'], year: '2026',
+  });
+});
+
+test('parseIssueBody defaults missing and unanswered sections and ignores unknown headings', () => {
+  const empty = { name: '', repos: [], year: '' };
+  assert.deepEqual(parseIssueBody(null), empty);
+  assert.deepEqual(parseIssueBody('### Wrap name\n\n_No response_\n### Repositories\n\n_No response_\n### constructor\nignored'), empty);
+});
+
+test('parseIssueBody rejects repeated known headings without reporting their contents', () => {
+  const body = '### Wrap name\nPrivate Team\n### Repositories\no/web\n### Year\n2026\n### WRAP NAME\nOther Team';
+  const parsed = parseIssueBody(body);
+  assert.match(parsed.error, /duplicate/i);
+  assert.equal(validateRequest(parsed, NOW).ok, false);
+  assert.doesNotMatch(JSON.stringify(parsed), /Private Team|Other Team/);
+});
+
+test('wrapId is stable across name whitespace, case and repo order but changes with the name', () => {
+  const id = 'team-co-2026-1adc0652';
+  assert.equal(wrapId(' Team & Co ', ['O/Web', 'o/api'], 2026), id);
+  assert.equal(wrapId('team & co', ['O/API', 'o/web'], 2026), id);
+  assert.notEqual(wrapId('Team B', ['o/api', 'o/web'], 2026), id);
+});
+
+test('wrap slugs are hyphen-safe and bounded and fall back for names without ASCII alphanumerics', () => {
+  assert.equal(slug(`${'X'.repeat(29)} & z`), 'x'.repeat(29));
+  assert.equal(slug('資料'), 'wrap');
+  const id = wrapId('X'.repeat(200), ['o/web'], 2026);
+  assert.match(id, /^x{30}-2026-[a-f0-9]{8}$/);
+  assert.ok(id.length <= 80);
+});
+
+const issueAt = (number, created_at, user = { login: 'Amy' }) => ({ number, created_at, user });
+const recentAt = '2026-12-14T09:00:00Z';
+
+test('capExceeded counts only earlier issues in the rolling 24-hour window regardless of input order', () => {
+  const current = issueAt(7, recentAt);
+  const before = [
+    issueAt(8, recentAt), // Later on tie.
+    issueAt(1, '2026-12-13T08:00:00Z'),
+    issueAt(2, '2026-12-13T09:00:00Z'), // Exactly 24 hours earlier.
+    issueAt(4, '2026-12-14T10:00:00+01:00'), // Same instant, earlier number.
+    issueAt(3, '2026-12-14T08:00:00Z'),
+    issueAt(6, '2026-12-14T09:00:01Z'),
+    current,
+  ];
+  assert.equal(capExceeded(current, before), false);
+  assert.equal(capExceeded(current, [...before, issueAt(5, recentAt, { login: 'aMY' })]), true);
+});
+
+test('capExceeded prefers stable author IDs, ignores pull requests, and does not equate missing logins', () => {
+  const current = issueAt(7, recentAt, { id: 12, login: 'NewLogin' });
+  const sameAuthor = [1, 2, 3].map((n) => issueAt(n, recentAt, { id: 12, login: 'OldLogin' }));
+  const unrelated = [
+    { ...issueAt(4, recentAt, current.user), pull_request: {} },
+    issueAt(5, recentAt, { id: 13, login: 'NewLogin' }),
+  ];
+  assert.equal(capExceeded(current, [...sameAuthor.slice(1), ...unrelated]), false);
+  assert.equal(capExceeded(current, [...sameAuthor, ...unrelated]), true);
+  assert.equal(capExceeded(issueAt(7, recentAt, {}), [1, 2, 3].map((n) => issueAt(n, recentAt, {}))), false);
+});
+
+test('reuseDecision distinguishes final, fresh and stale at the UTC and age boundaries', () => {
+  const now = new Date('2027-03-01T00:00:00Z');
+  assert.equal(reuseDecision({ year: 2026, generatedAt: '2027-01-08T00:00:01Z' }, now), 'final');
+  assert.equal(reuseDecision({ year: 2026, generatedAt: '2027-01-08T00:00:00Z' }, now), 'stale');
+  assert.equal(reuseDecision({ year: 2027, generatedAt: '2027-02-22T00:00:01Z' }, now), 'fresh');
+  assert.equal(reuseDecision({ year: 2027, generatedAt: '2027-02-22T00:00:00Z' }, now), 'stale');
+});
+
+test('reuseDecision will not reuse absent, invalid or future generation timestamps', () => {
+  const now = new Date('2027-03-01T00:00:00Z');
+  assert.equal(reuseDecision(undefined, now), null);
+  assert.equal(reuseDecision({ year: 2026, generatedAt: 'unknown' }, now), 'stale');
+  assert.equal(reuseDecision({ year: 2026, generatedAt: '2027-02-29T00:00:00Z' }, now), 'stale');
+  assert.equal(reuseDecision({ year: 2026, generatedAt: '2027-03-02T00:00:00Z' }, now), 'stale');
+});
+
+test('findReusable prefers a matching same wrap and only reuses usable non-demo cohort data', () => {
+  const now = new Date('2027-03-01T00:00:00Z');
+  const wrap = (id, meta = {}) => ({
+    id, stats: { meta: { repos: ['o/web', 'o/api'], year: 2027, generatedAt: '2027-02-25T00:00:00Z', ...meta } },
+  });
+  const sibling = wrap('sibling');
+  const same = wrap('target');
+  const request = { id: 'target', year: 2027, fullNames: ['O/API', 'O/Web'] };
+  assert.deepEqual(findReusable([sibling, same], request, now), { kind: 'same', wrap: same });
+
+  const unusable = [
+    wrap('demo'), wrap('sample', { demo: true }), wrap('target', { repos: ['o/other'] }),
+    wrap('wrong-year', { year: 2026 }), wrap('stale', { generatedAt: '2027-02-01T00:00:00Z' }),
+  ];
+  assert.deepEqual(findReusable([...unusable, sibling], request, now), { kind: 'sibling', wrap: sibling });
+  assert.equal(findReusable(unusable, request, now), null);
+  assert.equal(findReusable([wrap('target', { year: 2026 })], request, now), null);
+  assert.equal(findReusable([wrap('target', { demo: true })], request, now), null);
+});
+
+test('estimateCost rounds page counts up before adding per-repository and fixed costs', () => {
+  assert.equal(estimateCost(1560, 2), 107);
+  assert.equal(estimateCost(50, 1), 34);
+});
+
+test('monthWindows uses inclusive UTC dates including leap day', () => {
+  const leap = monthWindows(2024);
+  assert.equal(leap.length, 12);
+  assert.deepEqual(leap[0], { from: '2024-01-01', to: '2024-01-31' });
+  assert.deepEqual(leap[1], { from: '2024-02-01', to: '2024-02-29' });
+  assert.deepEqual(leap[11], { from: '2024-12-01', to: '2024-12-31' });
+  assert.deepEqual(monthWindows(2026)[1], { from: '2026-02-01', to: '2026-02-28' });
+});
+
+test('splitWindow partitions odd and even inclusive date ranges without gaps or overlap', () => {
+  assert.deepEqual(splitWindow({ from: '2024-02-01', to: '2024-02-29' }), [
+    { from: '2024-02-01', to: '2024-02-15' }, { from: '2024-02-16', to: '2024-02-29' },
+  ]);
+  assert.deepEqual(splitWindow({ from: '2026-01-31', to: '2026-02-01' }), [
+    { from: '2026-01-31', to: '2026-01-31' }, { from: '2026-02-01', to: '2026-02-01' },
+  ]);
+  assert.equal(splitWindow({ from: '2026-02-01', to: '2026-02-01' }), null);
+});
+
+const rateNow = Date.parse('2026-02-01T00:00:00Z');
+const rateLimit = (status, body, headers, attempt) => (
+  classifyRateLimit({ status, body, headers: new Headers(headers) }, { now: rateNow, attempt })
+);
+
+test('classifyRateLimit uses the primary reset plus five seconds for HTTP and GraphQL limits', () => {
+  const headers = { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(rateNow / 1000 + 60) };
+  assert.deepEqual(rateLimit(403, {}, headers), { kind: 'primary', waitMs: 65_000 });
+  assert.deepEqual(rateLimit(429, {}, headers), { kind: 'primary', waitMs: 65_000 });
+  const gql = { errors: [{ type: 'RATE_LIMITED' }] };
+  assert.deepEqual(rateLimit(200, gql, { 'x-ratelimit-reset': String(rateNow / 1000) }), { kind: 'primary', waitMs: 5_000 });
+});
+
+test('explicit secondary errors take precedence over primary rate limit indicators', () => {
+  const message = 'You have exceeded a secondary rate limit.';
+  const restHeaders = { 'x-ratelimit-remaining': '0', 'retry-after': '30' };
+  assert.deepEqual(rateLimit(403, { message }, restHeaders), { kind: 'secondary', waitMs: 30_000 });
+  const gql = { errors: [{ type: 'RATE_LIMITED', message }] };
+  assert.deepEqual(rateLimit(200, gql, {}, 2), { kind: 'secondary', waitMs: 240_000 });
+});
+
+test('generic 429 uses valid Retry-After seconds or HTTP dates and caps fallback backoff', () => {
+  assert.deepEqual(rateLimit(429, {}, { 'retry-after': '0' }), { kind: 'secondary', waitMs: 0 });
+  const date = new Date(rateNow + 90_000).toUTCString();
+  assert.deepEqual(rateLimit(429, {}, { 'retry-after': date }), { kind: 'secondary', waitMs: 90_000 });
+  assert.deepEqual(rateLimit(429, {}, { 'retry-after': '-1' }, 1), { kind: 'secondary', waitMs: 120_000 });
+  assert.deepEqual(rateLimit(429, {}, { 'retry-after': 'not a date' }, 9), { kind: 'secondary', waitMs: 480_000 });
+  assert.deepEqual(rateLimit(429, {}), { kind: 'secondary', waitMs: 60_000 });
+});
+
+test('classifyRateLimit ignores data titles and unrelated errors', () => {
+  const data = { data: { search: { nodes: [{ title: 'Handle secondary rate limit' }] } }, errors: [null] };
+  assert.equal(rateLimit(200, data, { 'x-ratelimit-remaining': '0' }), null);
+  assert.equal(rateLimit(403, { message: 'Resource not accessible' }, { 'x-ratelimit-remaining': '10' }), null);
+  assert.equal(rateLimit(404, { message: 'Secondary rate limit' }), null);
 });
