@@ -145,8 +145,8 @@ function retryWait(retryAfter, now, attempt) {
 export function classifyRateLimit({ status, headers, body }, { now = Date.now(), attempt = 0 } = {}) {
   const limitedStatus = status === 403 || status === 429;
   const errors = Array.isArray(body?.errors) ? body.errors : [];
-  // Only inspect error fields, never API data such as pull request titles.
-  const secondary = secondaryMessage(body?.message)
+  // Only REST rate-limit statuses use a top-level error message.
+  const secondary = (limitedStatus && secondaryMessage(body?.message))
     || errors.some((error) => secondaryMessage(error?.message) || errorCodes(error).some(secondaryCode));
   if (secondary && (limitedStatus || status === 200)) {
     return { kind: 'secondary', waitMs: retryWait(headers?.get('retry-after'), now, attempt) };

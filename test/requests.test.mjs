@@ -324,8 +324,18 @@ test('explicit secondary errors take precedence over primary rate limit indicato
   const message = 'You have exceeded a secondary rate limit.';
   const restHeaders = { 'x-ratelimit-remaining': '0', 'retry-after': '30' };
   assert.deepEqual(rateLimit(403, { message }, restHeaders), { kind: 'secondary', waitMs: 30_000 });
+  assert.deepEqual(rateLimit(429, { errors: [{ message }] }, restHeaders), { kind: 'secondary', waitMs: 30_000 });
   const gql = { errors: [{ type: 'RATE_LIMITED', message }] };
   assert.deepEqual(rateLimit(200, gql, {}, 2), { kind: 'secondary', waitMs: 240_000 });
+});
+
+test('classifyRateLimit ignores HTTP 200 top-level messages and uses GraphQL errors', () => {
+  const message = 'You have exceeded a secondary rate limit.';
+  assert.equal(rateLimit(200, { message }), null);
+  assert.deepEqual(
+    rateLimit(200, { message, errors: [{ type: 'RATE_LIMITED' }] }, { 'retry-after': '30' }),
+    { kind: 'primary', waitMs: 30_000 },
+  );
 });
 
 test('generic 429 uses valid Retry-After seconds or HTTP dates and caps fallback backoff', () => {
