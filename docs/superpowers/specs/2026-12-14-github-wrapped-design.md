@@ -190,7 +190,30 @@ The `GITHUB_TOKEN` limits are about 1,000 GraphQL points per hour and 1,000 REST
 
 ## Data pipeline changes
 
-### `scripts/fetch.mjs` (rewritten)
+### Provider abstraction (so GitLab can be added later)
+
+- All host-specific fetching lives in `scripts/providers/<provider>.mjs`. Only `github.mjs` is built now.
+- Each provider exports:
+  - `resolveRepo(ref) → { fullName, defaultBranch, public, webUrl }`
+  - `countCohort(repo, year) → number`
+  - `fetchCohort(repo, year, budget) → RawPR[]`
+  - `fetchVeterans(repos, year, logins) → string[] | null`
+  - `fetchDiff(repo, number) → string`
+  - `avatarUrl(login)` and `profileUrl(login)`
+- **`RawPR` is the provider-neutral contract** that `compute.mjs` consumes. It is today's shape, documented
+  in `scripts/providers/README.md`:
+  - `{ repo, number, title, url, createdAt, mergedAt, additions, deletions, author: { login, isBot },
+    files: [{ path, additions, deletions }], reviews: [{ author: { login, isBot }, state, submittedAt, comments }] }`
+  - `author.__typename === 'Bot'` checks become `author.isBot`.
+- `compute.mjs` and the player never call a host API or build host URLs. Wrap JSON carries
+  `meta.provider` (`"github"`), and the player picks the avatar and profile URL format from it.
+- Repo references in requests and IDs may later be prefixed (`gitlab:group/project`). A bare `owner/name`
+  means GitHub. The parser accepts only GitHub for now and rejects other prefixes with a "not supported
+  yet" message.
+- Out of scope now: implementing GitLab, including how to map its approvals and discussions onto
+  "reviews".
+
+### `scripts/providers/github.mjs` (rewritten from `scripts/fetch.mjs`)
 
 - **Transport:** `fetch()` to `api.github.com` with `Authorization: Bearer $GITHUB_TOKEN`. Locally, the token
   falls back to `gh auth token`.
@@ -355,3 +378,13 @@ The `GITHUB_TOKEN` limits are about 1,000 GraphQL points per hour and 1,000 REST
 - Private repos, sign-in, user tokens and a backend.
 - Editing or deleting wraps (handled manually by the repo owner).
 - A gallery or listing of wraps.
+- GitLab and other hosts. The provider abstraction above keeps the door open.
+
+## Site configuration
+
+- `site.config.json` at the repo root holds `{ "siteRepo": "TheMann77/prs-wrapped",
+  "siteUrl": "https://themann77.github.io/prs-wrapped/" }`.
+- The create page uses it for the issue link, and the processor uses it for the comment links.
+  - The processor falls back to `GITHUB_REPOSITORY` for `siteRepo`.
+- Renaming the repo or adding a custom domain later means editing this one file. Hardcoded
+  `TheMann77/prs-wrapped` references elsewhere in this spec mean "the configured value".
