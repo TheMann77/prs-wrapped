@@ -15,7 +15,7 @@ Use one `createClient()` per wrap so all calls share that wrap's request budget.
 | `resolveRepo(client, ref)` | Accepts `owner/name`; returns `{ fullName, repositoryId, defaultBranch, public, webUrl }`, or `null` if missing or inaccessible. Aliases can resolve to a different canonical name. Public repos require explicit public visibility, `private: false`, and a valid REST `node_id` (the GraphQL `id`). Nonpublic resolutions have `repositoryId: null`. |
 | `countCohort(client, repo, year)` | Count of qualifying PRs without file or review hydration. |
 | `fetchCohort(client, repo, year, { log } = {})` | All cohort PRs as `RawPR[]`; rejects incomplete or inconsistent pages instead of returning a partial cohort. |
-| `fetchVeterans(client, repos, year, logins, { max = 150 } = {})` | Logins with a PR created before the year and merged into a requested default branch, or `null` if the limit prevents a verified answer. |
+| `fetchVeterans(client, repos, year, logins, { max = 150 } = {})` | Logins with a PR created before the year and merged into a requested default branch, or `null` if classification cannot be verified. |
 | `fetchDiff(client, fullName, number, { expectedRepo } = {})` | Diff text for a positive PR number at a verified public canonical GitHub path. When supplied, `expectedRepo` also binds the read to the resolved ID and default branch. Redirects are refused; callers must still recheck source identity and visibility before using cached data or publishing. |
 | `avatarUrl(login)`, `profileUrl(login)` | GitHub URLs with the login encoded as one path segment. |
 
@@ -42,15 +42,19 @@ No new credential is needed.
 Preflight and cohort fetch share an in-memory index per client, source, and
 year. It walks merged PRs on the resolved default branch in descending
 creation order, stopping once it passes the start of the UTC year or reaches
-the end. Only in-year IDs are hydrated. A historical year in a very busy repo
+the end. A missing default branch ref is accepted only when GitHub explicitly
+reports `isEmpty: true` and zero PRs for the verified public repository ID.
+The direct connection's filtered `totalCount` must agree across pages and is
+rechecked after a multi-page scan and after in-year detail hydration. Count
+drift or inconsistent pagination fails the build; the count is a consistency
+check, not a snapshot of PR membership. A historical year in a very busy repo
 can exceed the 50-page scan limit before its cohort can be counted. The hosted
 4,000-PR total and the existing GraphQL, diff, and time caps still apply.
 
-Veteran lookup resumes the index and reads at most 20 additional pages across
-the requested repositories. Unless all requested logins are found, it needs
-complete older history with attributable authors to rule out prior activity.
-If that cannot be established within budget, newcomer stats are unavailable,
-not inferred from an empty Search result. Invalid data fails closed.
+Veteran lookup uses only earlier authors already verified by completed index
+scans, spending no API calls or retry time. If any requested login is unproven
+and older history is incomplete or has unattributed PRs, newcomer stats are
+unavailable. The local CLI's Search-based lookup is unchanged.
 
 ## Source provenance and reuse
 

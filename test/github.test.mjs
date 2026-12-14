@@ -26,14 +26,44 @@ const january = (q) => q.includes('created:2026-01-01..2026-01-31');
 const hosted = github.hostedGitHub;
 const directPr = (number, createdAt = '2026-01-02T00:00:00Z', overrides = {}) =>
   prNode(number, { id: `PR_${number}`, createdAt, author: { login: 'Alice', __typename: 'User' }, ...overrides });
-const directPage = (rows, cursor, repo = graphRepo) => ({
-  repository: { defaultBranchRef: { name: publicRepo.defaultBranch }, ...repo, pullRequests: page(rows, cursor) },
+const directPage = (rows, cursor, repo = graphRepo, totalCount = (rows?.length ?? 0) + Number(cursor != null)) => ({
+  repository: { isEmpty: false, defaultBranchRef: { name: publicRepo.defaultBranch }, ...repo,
+    pullRequests: { ...page(rows, cursor), totalCount } },
 });
+const directCount = (totalCount, repo = graphRepo) => ({
+  repository: { isEmpty: false, defaultBranchRef: { name: publicRepo.defaultBranch }, ...repo, pullRequests: { totalCount } },
+});
+const isDirectCount = (query) => query.includes('pullRequests(') && !query.includes('after:');
 const withoutSearch = (graphql) => ({
   graphql: async (query, variables) => /\bsearch\(/.test(query)
     ? search([]) : graphql(query, variables),
   search: async () => ({ total_count: 0, incomplete_results: false, items: [] }),
   rest: async () => restRepo,
+});
+
+test('hosted accepts a missing default ref only for an explicitly empty public repository', async () => {
+  const empty = { ...graphRepo, isEmpty: true, defaultBranchRef: null };
+  const queries = [];
+  const client = withoutSearch(async (query) => {
+    queries.push(query);
+    return isDirectCount(query) ? directCount(0, empty) : directPage([], null, empty);
+  });
+  assert.equal(await hosted.countCohort(client, publicRepo, 2026), 0);
+  assert.deepEqual(await hosted.fetchCohort(client, publicRepo, 2026), []);
+  for (const query of queries) {
+    assert.match(query, /\bisEmpty\b/);
+    assert.match(query, /pullRequests\(/, 'an empty repo must not be hydrated');
+  }
+
+  for (const data of [
+    directPage([], null, { ...empty, isEmpty: undefined }),
+    directPage([], null, { ...empty, isEmpty: false }),
+    directPage([], null, { ...empty, id: wrongId.id }),
+    directPage([], null, { ...empty, visibility: 'PRIVATE' }),
+    directPage([directPr(1)], null, empty),
+  ]) {
+    await assert.rejects(() => hosted.countCohort(withoutSearch(async () => data), publicRepo, 2026), ApiError);
+  }
 });
 
 test('hosted count and hydration share a shallow UTC/default-base index when Search returns zero', async () => {
@@ -46,15 +76,19 @@ test('hosted count and hydration share a shallow UTC/default-base index when Sea
   const queries = [];
   const client = withoutSearch(async (query, vars) => {
     if (query.includes('pullRequests(')) {
-      queries.push(vars.cursor);
       assert.match(query, /states:\s*\[MERGED\]/);
       assert.match(query, /baseRefName:\s*\$branch/);
       assert.match(query, /field:\s*CREATED_AT,\s*direction:\s*DESC/);
       assert.doesNotMatch(query, /\b(?:title|files|reviews)\b/);
       assert.equal(vars.branch, publicRepo.defaultBranch);
-      if (vars.cursor === null) return directPage([directPr(5, '2027-01-01T00:00:00Z'), recent], 'older');
+      if (isDirectCount(query)) {
+        queries.push('confirm');
+        return directCount(5);
+      }
+      queries.push(vars.cursor);
+      if (vars.cursor === null) return directPage([directPr(5, '2027-01-01T00:00:00Z'), recent], 'older', graphRepo, 5);
       assert.equal(vars.cursor, 'older');
-      return directPage([first, directPr(2, '2026-01-01T00:59:59+01:00')], 'history');
+      return directPage([first, directPr(2, '2026-01-01T00:59:59+01:00')], 'history', graphRepo, 5);
     }
     if (query.includes('nodes(ids:')) {
       assert.deepEqual(vars.ids, [recent.id, first.id]);
@@ -69,7 +103,7 @@ test('hosted count and hydration share a shallow UTC/default-base index when Sea
   });
   assert.equal(await hosted.countCohort(client, publicRepo, 2026), 2);
   const prs = await hosted.fetchCohort(client, publicRepo, 2026);
-  assert.deepEqual(queries, [null, 'older']);
+  assert.deepEqual(queries, [null, 'older', 'confirm', 'confirm']);
   assert.deepEqual(prs.map(({ number }) => number).sort(), [3, 4]);
   const pr = prs.find(({ number }) => number === 4);
   assert.deepEqual(pr.files, [{ path: 'a', additions: 3, deletions: 1 }, { path: 'b', additions: 0, deletions: 0 }]);
@@ -81,7 +115,7 @@ test('hosted count and hydration share a shallow UTC/default-base index when Sea
   assert.equal(prs.find(({ number }) => number === 3).files, null);
 });
 
-test('hosted veterans use earlier merged PRs across requested repos and reuse the cohort cursor', async () => {
+test('hosted veterans classify authors from complete cached earlier history across repositories', async () => {
   const other = { ...publicRepo, fullName: 'Owner/other', repositoryId: 'R_Other' };
   const calls = [];
   const client = withoutSearch(async (_query, { name, cursor }) => {
@@ -89,9 +123,8 @@ test('hosted veterans use earlier merged PRs across requested repos and reuse th
     if (name === 'other') return directPage([directPr(1, '2024-01-02T00:00:00Z', {
       author: { login: 'CAROL', __typename: 'User' },
     })], null, { ...graphRepo, id: other.repositoryId, nameWithOwner: other.fullName });
-    if (cursor === null) return directPage([directPr(3), directPr(2, '2025-01-02T00:00:00Z')], 'history');
-    assert.equal(cursor, 'history');
-    return directPage([directPr(1, '2024-01-02T00:00:00Z', {
+    assert.equal(cursor, null);
+    return directPage([directPr(3), directPr(2, '2025-01-02T00:00:00Z'), directPr(1, '2024-01-02T00:00:00Z', {
       author: { login: 'Bob', __typename: 'User' },
     })]);
   });
@@ -99,29 +132,88 @@ test('hosted veterans use earlier merged PRs across requested repos and reuse th
   await hosted.countCohort(client, other, 2026);
   assert.deepEqual(await hosted.fetchVeterans(client, [publicRepo, other], 2026, ['ALICE', 'bob', 'carol', 'Dora']),
     ['ALICE', 'bob', 'carol']);
-  assert.deepEqual(calls, [['project.js', null], ['other', null], ['project.js', 'history']]);
+  assert.deepEqual(calls, [['project.js', null], ['other', null]]);
 });
 
-test('hosted veterans report unknown when bounded history does not prove coverage', async () => {
-  let requests = 0;
-  const client = withoutSearch(async (_query, { cursor }) => {
-    const n = ++requests;
-    assert.ok(n <= 21);
-    assert.equal(cursor, n === 1 ? null : `page-${n - 1}`);
-    return directPage([directPr(n, '2025-01-01T00:00:00Z')], `page-${n}`);
-  });
+test('hosted veterans use no history requests that could exhaust the time for mandatory checks', async () => {
+  const jobDeadline = 60_000;
+  let time = 0;
+  const client = createClient({ token: 'fixture', now: () => time, jobDeadline, fetch: async (url, init) => {
+    if (url.endsWith('/graphql')) {
+      const { variables: { cursor } } = JSON.parse(init.body);
+      if (cursor !== null) time = jobDeadline;
+      return Response.json({ data: directPage([directPr(1), directPr(2, '2025-01-01T00:00:00Z')], 'older') });
+    }
+    return Response.json(restRepo);
+  } });
+  await hosted.countCohort(client, publicRepo, 2026);
+  time = jobDeadline - 1_000;
+  assert.deepEqual(await hosted.fetchVeterans(client, [publicRepo], 2026, ['Alice']), ['Alice']);
   assert.equal(await hosted.fetchVeterans(client, [publicRepo], 2026, ['Alice', 'Bob']), null);
-  assert.ok(requests > 1);
+  assert.deepEqual(await hosted.resolveRepo(client, publicRepo.fullName), {
+    ...publicRepo, webUrl: `https://github.com/${publicRepo.fullName}`,
+  });
+  assert.equal(client.used.graphql, 1);
+});
+
+test('hosted veterans cannot start a scan without a completed index', async () => {
+  let reads = 0;
+  const client = withoutSearch(async () => {
+    reads++;
+    return directPage([]);
+  });
+  assert.equal(await hosted.fetchVeterans(client, [publicRepo], 2026, ['Alice']), null);
+  assert.equal(reads, 0);
+});
+
+test('hosted index rejects changed or incomplete direct connection counts', async () => {
+  for (const [first, second, confirm] of [
+    [directPage([directPr(2)], 'next', graphRepo, 2), directPage([directPr(1)], null, graphRepo, 3), 2],
+    [directPage([directPr(2)], 'next', graphRepo, 3), directPage([directPr(1)], null, graphRepo, 3), 3],
+    [directPage([directPr(2)], 'next', graphRepo, 2), directPage([directPr(1)]), 2],
+    [directPage([directPr(2)], 'next', graphRepo, 2), directPage([directPr(1)], null, graphRepo, 2), 3],
+  ]) {
+    const client = withoutSearch(async (query, { cursor }) =>
+      isDirectCount(query) ? directCount(confirm) : cursor === null ? first : second);
+    await assert.rejects(() => hosted.countCohort(client, publicRepo, 2026), /GitHub.*pull request count/i);
+  }
+});
+
+test('hosted hydration rejects a changed direct count after fetching details', async () => {
+  const pr = directPr(1);
+  let hydrated = false;
+  const client = withoutSearch(async (query) => {
+    if (isDirectCount(query)) {
+      assert.equal(hydrated, true);
+      return directCount(2);
+    }
+    if (query.includes('pullRequests(')) return directPage([pr]);
+    hydrated = true;
+    return { nodes: [pr] };
+  });
+  await assert.rejects(() => hosted.fetchCohort(client, publicRepo, 2026), /GitHub.*pull request count/i);
+});
+
+test('hosted index rejects a reused cursor even on a terminal page', async () => {
+  const first = directPage([directPr(2)], 'reused');
+  const last = directPage([directPr(1)], null, graphRepo, 2);
+  last.repository.pullRequests.pageInfo.endCursor = 'reused';
+  const client = withoutSearch(async (query, { cursor }) => {
+    if (isDirectCount(query)) return directCount(2);
+    return cursor === null ? first : last;
+  });
+  await assert.rejects(() => hosted.countCohort(client, publicRepo, 2026), /repeated GitHub pagination cursor/);
 });
 
 test('hosted index stops on the 4,001st in-year PR without hydrating', async () => {
   for (const [size, tooBig] of [[4000, false], [4001, true]]) {
     const client = withoutSearch(async (query, { cursor, first }) => {
       assert.match(query, /pullRequests\(/);
+      if (isDirectCount(query)) return directCount(size);
       const offset = Number(cursor ?? 0);
       const end = Math.min(offset + first, size);
       return directPage(Array.from({ length: end - offset }, (_, i) => directPr(offset + i + 1)),
-        end === size ? null : String(end));
+        end === size ? null : String(end), graphRepo, size);
     });
     if (tooBig) await assert.rejects(() => hosted.fetchCohort(client, publicRepo, 2026), TooBigError);
     else assert.equal(await hosted.countCohort(client, publicRepo, 2026), size);
@@ -133,7 +225,7 @@ test('hosted index bounds the scan even when no page reaches the requested year'
   const client = withoutSearch(async () => {
     const n = ++requests;
     assert.ok(n <= 50);
-    return directPage([directPr(n, '2027-01-01T00:00:00Z')], `future-${n}`);
+    return directPage([directPr(n, '2027-01-01T00:00:00Z')], `future-${n}`, graphRepo, 51);
   });
   await assert.rejects(() => hosted.countCohort(client, publicRepo, 2026), TooBigError);
   assert.ok(requests > 1);
@@ -153,10 +245,11 @@ test('hosted index rejects invalid repository metadata, rows, order and cursor p
     [directPage([directPr(1, undefined, { mergedAt: null })])],
     [directPage([directPr(1, '2026-01-02T00:00:00')])],
     [directPage([], 'next')],
-    [directPage([directPr(1)], 'next'), directPage([])],
-    [directPage([directPr(1)], 'next'), directPage([directPr(2)], 'next')],
-    [directPage([directPr(1)], 'next'), directPage([directPr(1)])],
-    [directPage([directPr(1)], 'next'), directPage([directPr(2, '2026-03-01T00:00:00Z')])],
+    [directPage([directPr(1)], 'next', graphRepo, 3), directPage([directPr(2)], 'next', graphRepo, 3)],
+    [directPage([directPr(1)], 'next'), directPage([], null, graphRepo, 2)],
+    [directPage([directPr(1)], 'next'), directPage([directPr(1)], null, graphRepo, 2)],
+    [directPage([directPr(1)], 'next'), directPage([directPr(2)], null, { ...graphRepo, isPrivate: true }, 2)],
+    [directPage([directPr(1)], 'next'), directPage([directPr(2, '2026-03-01T00:00:00Z')], null, graphRepo, 2)],
   ]) {
     const client = withoutSearch(async (_query, { cursor }) => cursor === null ? initial : following);
     await assert.rejects(() => hosted.countCohort(client, publicRepo, 2026), ApiError);

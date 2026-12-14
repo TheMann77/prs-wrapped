@@ -600,32 +600,65 @@ export async function fetchDiff(client, fullName, number, { expectedRepo } = {})
 
 const INDEX_PAGE_SIZE = 100;
 const MAX_INDEX_PAGES = 50;
-const MAX_HISTORY_PAGES = 20;
 const HYDRATION_BATCH = 25;
+const DIRECT_REPO_FIELDS = `${REPO_FIELDS} isEmpty defaultBranchRef { name }`;
+const MERGED_DEFAULT = 'states: [MERGED], baseRefName: $branch, orderBy: {field: CREATED_AT, direction: DESC}';
 const INDEX_QUERY = `query($owner: String!, $name: String!, $branch: String!, $first: Int!, $cursor: String) {
-  repository(owner: $owner, name: $name) { ${REPO_FIELDS} defaultBranchRef { name }
-    pullRequests(states: [MERGED], baseRefName: $branch, orderBy: {field: CREATED_AT, direction: DESC},
-      first: $first, after: $cursor) {
-      ${PAGE} nodes { id number baseRefName createdAt mergedAt author { login __typename } }
+  repository(owner: $owner, name: $name) { ${DIRECT_REPO_FIELDS}
+    pullRequests(${MERGED_DEFAULT}, first: $first, after: $cursor) {
+      totalCount ${PAGE} nodes { id number baseRefName createdAt mergedAt author { login __typename } }
     } } }`;
+const DIRECT_COUNT_QUERY = `query($owner: String!, $name: String!, $branch: String!) {
+  repository(owner: $owner, name: $name) { ${DIRECT_REPO_FIELDS}
+    pullRequests(${MERGED_DEFAULT}, first: 1) { totalCount }
+  } }`;
 const HYDRATE_QUERY = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { id ${PR_FIELDS} } } }`;
 const directIndexes = new WeakMap();
+
+function directCount(repository, repo) {
+  verifyPublicRepository(repository, repo);
+  const count = repository.pullRequests?.totalCount;
+  if (!nonnegativeInt(count)) throw new ApiError(0, 'Invalid GitHub repository pull request count');
+  if (repository.defaultBranchRef?.name !== repo.branch
+    && !(repository.defaultBranchRef == null && repository.isEmpty === true && count === 0)) {
+    throw new ApiError(0, 'GitHub response did not match the requested default branch');
+  }
+  if (repository.isEmpty === true && count !== 0) throw new ApiError(0, 'Invalid GitHub empty repository pull request count');
+  return count;
+}
+
+function verifyDirectCount(count, expected) {
+  if (count !== expected) throw new ApiError(0, 'GitHub repository pull request count changed during the scan');
+}
+
+async function confirmDirectCount(client, repo, expected) {
+  const data = await client.graphql(DIRECT_COUNT_QUERY, { ...repoVariables(repo), branch: repo.branch });
+  verifyDirectCount(directCount(data?.repository, repo), expected);
+}
 
 async function readDirectPage(client, repo, scan) {
   const data = await client.graphql(INDEX_QUERY, {
     ...repoVariables(repo), branch: repo.branch, first: INDEX_PAGE_SIZE, cursor: scan.cursor,
   });
   const repository = data?.repository;
-  verifyPublicRepository(repository, repo);
-  if (repository.defaultBranchRef?.name !== repo.branch) {
-    throw new ApiError(0, 'GitHub response did not match the requested default branch');
-  }
+  const count = directCount(repository, repo);
+  scan.totalCount ??= count;
+  verifyDirectCount(count, scan.totalCount);
+
   const page = repository.pullRequests;
   const batch = nodes(page);
   const continuing = scan.cursor !== null;
   scan.cursor = nextCursor(page, scan.cursors);
+  const end = page.pageInfo.endCursor;
+  if (scan.cursor === null && end != null && (typeof end !== 'string' || !end || scan.cursors.has(end))) {
+    throw new ApiError(0, 'Invalid or repeated GitHub pagination cursor');
+  }
   if (batch.length > INDEX_PAGE_SIZE || (!batch.length && (continuing || scan.cursor !== null))) {
     throw new ApiError(0, 'Invalid GitHub repository pull request page');
+  }
+  const seenCount = scan.ids.size + batch.length;
+  if (scan.cursor === null ? seenCount !== count : seenCount >= count) {
+    throw new ApiError(0, 'GitHub repository pull request count did not match the pages');
   }
   return batch.map((pr) => {
     const time = prTime(pr.createdAt, true);
@@ -655,17 +688,27 @@ async function scanCohort(client, repo, year) {
         if (cohort.length > MAX_PRS) throw new TooBigError('too many merged PRs in the requested year');
       }
     }
-    if (older.length || scan.cursor === null) return { cohort, older, scan };
+    const complete = scan.cursor === null;
+    if (older.length || complete) {
+      if (n > 0) await confirmDirectCount(client, repo, scan.totalCount);
+      return { cohort, older, complete, totalCount: scan.totalCount };
+    }
   }
   throw new TooBigError('needs more repository PR pages to verify the requested year');
 }
 
+const directIndexKey = (repo, year) => JSON.stringify([repo.fullName.toLowerCase(), repo.repositoryId, repo.branch, year]);
+
 function directIndex(client, repo, year) {
-  const key = JSON.stringify([repo.fullName.toLowerCase(), repo.repositoryId, repo.branch, cohortYear(year)]);
+  const key = directIndexKey(repo, cohortYear(year));
   if (!directIndexes.has(client)) directIndexes.set(client, new Map());
   const indexes = directIndexes.get(client);
-  if (!indexes.has(key)) indexes.set(key, scanCohort(client, repo, year));
-  return indexes.get(key);
+  if (!indexes.has(key)) {
+    const entry = {};
+    entry.pending = scanCohort(client, repo, year).then((result) => (entry.result = result));
+    indexes.set(key, entry);
+  }
+  return indexes.get(key).pending;
 }
 
 async function countHostedCohort(client, input, year) {
@@ -674,7 +717,7 @@ async function countHostedCohort(client, input, year) {
 
 async function fetchHostedCohort(client, input, year, { log = () => {} } = {}) {
   const repo = publicRepo(input);
-  const { cohort } = await directIndex(client, repo, year);
+  const { cohort, totalCount } = await directIndex(client, repo, year);
   const out = [];
   for (let offset = 0; offset < cohort.length; offset += HYDRATION_BATCH) {
     const batch = cohort.slice(offset, offset + HYDRATION_BATCH);
@@ -693,6 +736,7 @@ async function fetchHostedCohort(client, input, year, { log = () => {} } = {}) {
     for (const { id } of batch) out.push(await rawPullRequest(client, repo, returned.get(id), true));
     log(`  ${repo.fullName}: ${out.length} PRs`);
   }
+  await confirmDirectCount(client, repo, totalCount);
   return out;
 }
 
@@ -707,37 +751,19 @@ async function fetchHostedVeterans(client, repos, year, logins, { max = 150 } = 
   if (missing.size > Math.min(max, 150)) return null;
   if (!missing.size) return [];
 
-  let unknownAuthor = false;
-  const record = (author) => {
-    if (author === null) unknownAuthor = true;
-    else if (!author.isBot) missing.delete(author.login.toLowerCase());
-  };
-  const pending = [];
+  // Only use completed index data so optional lookup can't spend time needed by mandatory checks.
+  const indexes = directIndexes.get(client);
+  let complete = true;
   for (const input of repos) {
     const repo = publicRepo(input);
-    const { older, scan } = await directIndex(client, repo, year);
-    for (const author of older) record(author);
-    if (scan.cursor !== null) pending.push({ repo, scan });
-  }
-  let remaining = MAX_HISTORY_PAGES;
-  for (const { repo, scan } of pending) {
-    if (!missing.size) break;
-    const history = {
-      ...scan, ids: new Set(scan.ids), numbers: new Set(scan.numbers), cursors: new Set(scan.cursors),
-    };
-    while (history.cursor !== null && missing.size) {
-      if (remaining-- === 0) return null;
-      let rows;
-      try {
-        rows = await readDirectPage(client, repo, history);
-      } catch (error) {
-        if (error instanceof TooBigError) return null;
-        throw error;
-      }
-      for (const { author } of rows) record(author);
+    const result = indexes?.get(directIndexKey(repo, year))?.result;
+    if (!result?.complete) complete = false;
+    for (const author of result?.older ?? []) {
+      if (author === null) complete = false;
+      else if (!author.isBot) missing.delete(author.login.toLowerCase());
     }
   }
-  if (unknownAuthor && missing.size) return null;
+  if (!complete && missing.size) return null;
   return requested.filter((login) => !missing.has(login.toLowerCase()));
 }
 
