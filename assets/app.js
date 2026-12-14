@@ -360,7 +360,7 @@ const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
       const half = (label, p, unit, rest, delay, cls) => `<div class="card ${cls}" ${d(delay, 'display:flex;gap:14px;align-items:center')}>
         <span class="rank-badge">1</span>${avatar(p.login, 'md')}
         <div style="flex:1;min-width:0"><div class="label">${label}</div><div class="h2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24px">${esc(p.login)}</div>
-        <div class="p"><strong>${count(p.count, delay * 1000 + 200)}</strong> ${unit}</div></div></div>
+        <div class="p"><strong class="review-count">${count(p.count, delay * 1000 + 200)}<span aria-hidden="true">${fmt(p.count)}</span></strong> ${unit}</div></div></div>
         ${board(rest.slice(0, 2), { from: 2, delay: delay + 0.3 })}`;
       return `<div class="slide">
         <div class="kicker rise">The gatekeepers</div>

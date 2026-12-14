@@ -247,6 +247,35 @@ test('the example wrap pauses playback and motion, resumes, and loops by default
       await eventually(async () => await count() === target, 'the count-up did not finish after resuming');
     });
 
+    await t.test('the top commenter card keeps its height throughout the count-up', async () => {
+      await startPreview('reviewers');
+      await toggle();
+      const measurements = await evaluate(`(() => {
+        const frame = document.querySelector('.phone iframe');
+        const card = frame.contentDocument.querySelectorAll('[data-id="reviewers"] .card')[1];
+        const count = card.querySelector('[data-count]');
+        const original = count.textContent;
+        const widths = Array.from({ length: 31 }, (_, i) => 240 + 4 * i);
+        try {
+          return widths.map((width) => {
+            frame.style.width = width + 'px';
+            const viewport = frame.clientWidth;
+            const heights = ['0', '8', '88', count.dataset.count].map((value) => {
+              count.textContent = value;
+              return card.querySelector('.p').offsetHeight;
+            });
+            return { viewport, heights };
+          });
+        } finally {
+          frame.style.removeProperty('width');
+          count.textContent = original;
+        }
+      })()`);
+      for (const { viewport, heights } of measurements) {
+        assert.equal(new Set(heights).size, 1, `count and label reflowed at ${viewport}px: ${heights.join(', ')}`);
+      }
+    });
+
     await t.test('typewriting freezes both partial text and the final caret hold', async () => {
       await startPreview('file-lines');
       const typed = () => inPreview((doc) => doc.querySelector('[data-type] .typed')?.textContent);

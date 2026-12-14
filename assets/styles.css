@@ -249,6 +249,9 @@ a { color: inherit; }
 .card a { text-decoration: none; }
 .card a:hover .title { text-decoration: underline; }
 .card .rank-badge { font-size: 26px; font-weight: 800; color: var(--c1); min-width: 22px; }
+.review-count { display: inline-grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.review-count > span { grid-area: 1 / 1; }
+.review-count > [aria-hidden] { visibility: hidden; }
 .plus { color: #7dffb0; font-family: var(--mono); font-weight: 700; }
 .minus { color: #ff7d93; font-family: var(--mono); font-weight: 700; }
 .mid.plus, .mid.minus { font-family: var(--display); font-weight: 800; }
