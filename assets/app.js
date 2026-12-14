@@ -609,7 +609,56 @@ export function createSlideDeck(D, { demo = false, embed = false } = {}) {
 }
 
 // ---------- effects ----------
-function runCountUps(root) {
+function slideEffectClock(root, paused) {
+  let elapsed = 0;
+  let startedAt = performance.now();
+  const jobs = new Set();
+  const now = () => elapsed + (paused ? 0 : performance.now() - startedAt);
+
+  function queue(callback, delay) {
+    const deadline = now() + (delay ?? 0);
+    let handle;
+    const run = () => {
+      jobs.delete(job);
+      if (root.isConnected) callback(now());
+    };
+    const job = {
+      start() {
+        handle = delay === undefined
+          ? requestAnimationFrame(run)
+          : setTimeout(run, Math.max(0, deadline - now()));
+      },
+      cancel() {
+        if (delay === undefined) cancelAnimationFrame(handle);
+        else clearTimeout(handle);
+      },
+    };
+    jobs.add(job);
+    if (!paused) job.start();
+  }
+
+  return {
+    now,
+    frame: (callback) => queue(callback),
+    after: queue,
+    setPaused(pause) {
+      if (pause === paused) return;
+      elapsed = now();
+      startedAt = performance.now();
+      paused = pause;
+      for (const job of jobs) {
+        if (paused) job.cancel();
+        else job.start();
+      }
+    },
+    stop() {
+      for (const job of jobs) job.cancel();
+      jobs.clear();
+    },
+  };
+}
+
+function runCountUps(root, clock) {
   const reduce = still();
   for (const el of root.querySelectorAll('[data-count]')) {
     const target = Number(el.dataset.count);
@@ -617,15 +666,15 @@ function runCountUps(root) {
     if (reduce) { el.textContent = fmt(target, dp); continue; }
     const delay = Number(el.dataset.delay || 0);
     const dur = 1600;
-    const start = performance.now() + delay;
+    const start = clock.now() + delay;
     const tick = (now) => {
       if (!el.isConnected) return;
       const t = Math.min(Math.max((now - start) / dur, 0), 1);
       const eased = t === 1 ? 1 : 1 - 2 ** (-10 * t);
       el.textContent = fmt(target * eased, dp);
-      if (t < 1) requestAnimationFrame(tick);
+      if (t < 1) clock.frame(tick);
     };
-    requestAnimationFrame(tick);
+    clock.frame(tick);
   }
 }
 
@@ -642,7 +691,7 @@ function fitSlide(el) {
   if (need > avail) el.style.setProperty('--fit', Math.max(0.55, (avail / need) * 0.98).toFixed(3));
 }
 
-function runTypewriters(root) {
+function runTypewriters(root, clock) {
   for (const el of root.querySelectorAll('[data-type]')) {
     const text = el.dataset.type;
     const { dir, name } = splitPath(text);
@@ -652,23 +701,23 @@ function runTypewriters(root) {
     el.innerHTML = '<span class="typed"></span><span class="caret"></span>';
     const typed = el.querySelector('.typed');
     const step = Math.max(12, Math.min(40, 1400 / text.length));
-    setTimeout(function type() {
+    clock.after(function type() {
       if (!el.isConnected) return;
       typed.textContent = text.slice(0, ++i);
-      if (i < text.length) setTimeout(type, step);
-      else setTimeout(done, 500);
+      if (i < text.length) clock.after(type, step);
+      else clock.after(() => { if (el.isConnected) done(); }, 500);
     }, Number(el.dataset.typeDelay || 0));
   }
 }
 
-function confetti(host) {
+function confetti(host, clock) {
   if (still()) return;
   const colours = ['var(--c1)', 'var(--c3)', '#fff', '#ff5fb0', '#ffe14d', '#6d8dff'];
   const layer = document.createElement('div');
   layer.className = 'confetti';
   layer.innerHTML = Array.from({ length: 90 }, (_, i) => `<i style="--x:${Math.random() * 100}%;--c:${pick(colours, i)};--t:${(2.2 + Math.random() * 2.2).toFixed(2)}s;--d:${(Math.random() * 0.8).toFixed(2)}s;--dx:${(Math.random() * 160 - 80).toFixed(0)}px;--r:${(Math.random() * 1080 - 540).toFixed(0)}deg"></i>`).join('');
   host.appendChild(layer);
-  setTimeout(() => layer.remove(), 5500);
+  clock.after(() => layer.remove(), 5500);
 }
 
 // ---------- player ----------
@@ -752,6 +801,7 @@ async function main() {
   let paused = false;
   let previewPaused = false;
   let current = null;
+  let effects = null;
 
   function applyTheme(name) {
     const [c1, c2, c3] = THEMES[name];
@@ -777,6 +827,7 @@ async function main() {
     if (p === paused) return;
     paused = p;
     renderPauseState();
+    if (embed) effects?.setPaused(p);
     if (p) {
       clearTimeout(timer);
       remaining = Math.max(0, remaining - (performance.now() - startedAt));
@@ -799,10 +850,24 @@ async function main() {
     const dur = slide.duration ?? DEFAULT_DURATION;
     if (Number.isFinite(dur)) progress.style.setProperty('--dur', `${dur}ms`);
 
+    paused = previewPaused;
+    renderPauseState();
+    effects?.stop();
     if (current) {
       const old = current;
-      old.classList.add('leaving');
-      setTimeout(() => old.remove(), 450);
+      if (previewPaused) {
+        stage.querySelectorAll('.slide.leaving').forEach((el) => el.remove());
+        old.remove();
+      } else {
+        old.classList.add('leaving');
+        if (embed) {
+          old.addEventListener('animationend', (event) => {
+            if (event.target === old && event.animationName === 'slide-out') old.remove();
+          });
+        } else {
+          setTimeout(() => old.remove(), 450);
+        }
+      }
     }
     const holder = document.createElement('div');
     try {
@@ -813,16 +878,16 @@ async function main() {
     }
     current = holder.firstElementChild;
     current.dataset.id = slide.id;
+    if (previewPaused) current.classList.add('skip-entrance');
     stage.querySelector('.loading')?.remove();
     stage.appendChild(current);
     fitSlide(current);
-    runCountUps(current);
-    runTypewriters(current);
-    if (slide.confetti) confetti(current);
+    effects = slideEffectClock(current, previewPaused);
+    runCountUps(current, effects);
+    runTypewriters(current, effects);
+    if (slide.confetti) confetti(current, effects);
     hint.style.opacity = i > 0 ? 0 : '';
 
-    paused = previewPaused;
-    renderPauseState();
     schedule(dur);
   }
 
@@ -897,11 +962,9 @@ async function main() {
   if (!embed) document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 
   const startAt = Math.max(0, slides.findIndex((s) => s.id === query.get('slide')));
+  if (embed && query.has('pause')) togglePreviewPause();
   go(startAt);
-  if (query.has('pause')) {
-    if (embed) togglePreviewPause();
-    else setPaused(true);
-  }
+  if (!embed && query.has('pause')) setPaused(true);
   previewPauseBtn.hidden = !embed;
 }
 

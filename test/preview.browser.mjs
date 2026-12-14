@@ -21,9 +21,9 @@ async function eventually(check, reason, timeout = 5000) {
   assert.fail(reason);
 }
 
-test('the example wrap pauses and resumes with keyboard or touch and loops by default', {
+test('the example wrap pauses playback and motion, resumes, and loops by default', {
   skip: !chromePath && 'Set CHROME_PATH to run the browser smoke test',
-}, async () => {
+}, async (t) => {
   let serveDemo;
   const demoReady = new Promise((resolve) => { serveDemo = resolve; });
   const server = createServer(async (req, res) => {
@@ -87,6 +87,7 @@ test('the example wrap pauses and resumes with keyboard or touch and loops by de
     ({ sessionId } = await send('Target.attachToTarget', { targetId, flatten: true }));
     await send('Page.bringToFront');
     await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     const evaluate = async (expression) => {
       const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true });
       assert.equal(exceptionDetails, undefined, result.description);
@@ -193,6 +194,146 @@ test('the example wrap pauses and resumes with keyboard or touch and loops by de
     await touch(controlCenter);
     await eventually(async () => await previewLabel() === 'Pause preview', 'touch did not resume playback');
     await eventually(async () => (await state())?.id === 'intro', 'the recap did not loop back to the intro', recap.duration + 1000);
+
+    const inPreview = (action) => evaluate(`(${action})(document.querySelector('.phone iframe').contentDocument)`);
+    const startPreview = async (id, flags = '') => {
+      const url = `?w=demo&embed&slide=${id}${flags}`;
+      await evaluate(`document.querySelector('.phone iframe').src = ${JSON.stringify(url)}`);
+      await eventually(async () =>
+        await inPreview((doc) => doc.URL.split('?')[1]) === url.slice(1) && (await state())?.id === id,
+      `could not open preview slide ${id}`);
+    };
+    const toggle = () => inPreview((doc) => doc.querySelector('#preview-pause').click());
+    const count = () => inPreview((doc) => {
+      const el = doc.querySelector('.slide:not(.leaving) [data-count]');
+      return el && Number(el.textContent.replaceAll(',', ''));
+    });
+
+    await t.test('an active count-up freezes and finishes on its remaining time', async () => {
+      await startPreview('prs');
+      const target = await inPreview((doc) => Number(doc.querySelector('[data-count]').dataset.count));
+      await eventually(async () => {
+        const value = await count();
+        return value > 0 && value < target;
+      }, 'the count-up did not start');
+      await toggle();
+      const partial = await count();
+      await sleep(1700);
+      assert.equal(await count(), partial, 'the count-up changed while paused');
+      await toggle();
+      await eventually(async () => {
+        const value = await count();
+        return value > partial && value < target;
+      }, 'the count-up did not resume from its partial value');
+      await eventually(async () => await count() === target, 'the count-up did not finish after resuming');
+    });
+
+    await t.test('typewriting freezes both partial text and the final caret hold', async () => {
+      await startPreview('file-lines');
+      const typed = () => inPreview((doc) => doc.querySelector('[data-type] .typed')?.textContent);
+      const path = await inPreview((doc) => doc.querySelector('[data-type]').dataset.type);
+      await eventually(async () => {
+        const value = await typed();
+        return value && value.length < path.length;
+      }, 'the typewriter did not start');
+      await toggle();
+      const partial = await typed();
+      await sleep(1700);
+      assert.equal(await typed(), partial, 'the typewriter changed while paused');
+      await toggle();
+      await eventually(async () => await typed() === path, 'the typewriter did not finish typing after resuming');
+      await toggle();
+      await sleep(600);
+      assert.equal(await typed(), path, 'the caret hold ended while paused');
+      await toggle();
+      await eventually(() => inPreview((doc) => Boolean(doc.querySelector('[data-type] .name'))),
+        'the typewriter did not apply final styling after resuming');
+    });
+
+    await t.test('slide animations, confetti and its cleanup freeze and resume', async () => {
+      await startPreview('intro');
+      const motions = () => inPreview((doc) => {
+        const slide = doc.querySelector('.slide[data-id="intro"]:not(.leaving)');
+        return [slide, slide?.querySelector('.rise'), slide?.querySelector('.confetti i')].map((el) => {
+          const animation = el?.getAnimations()[0];
+          return animation && { state: animation.playState, time: animation.currentTime };
+        });
+      });
+      await eventually(async () => (await motions()).every((motion) => motion?.time > 50),
+        'the slide, entrance and confetti animations did not start');
+      await toggle();
+      const frozen = await motions();
+      assert.ok(frozen.every((motion) => motion?.state === 'paused'), 'slide and confetti animations must pause');
+      await sleep(5500);
+      const afterWait = await motions();
+      assert.ok(afterWait.every((motion, i) => motion && Math.abs(motion.time - frozen[i].time) < 20),
+        'animation advanced or confetti was cleaned up while paused');
+      await toggle();
+      await eventually(async () => (await motions()).every((motion, i) => motion?.time > frozen[i].time),
+        'the slide and confetti animations did not resume');
+      await eventually(() => inPreview((doc) => !!doc.querySelector('.slide[data-id="intro"]:not(.leaving):not(:has(.confetti))')),
+        'confetti was not cleaned up on the active slide after resuming', 5500);
+    });
+
+    const next = (doc) => doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await t.test('leaving a slide cancels its effects and paused navigation still reveals content', async () => {
+      await startPreview('prs');
+      await eventually(async () => await count() > 0, 'the count-up did not start');
+      const outgoingCount = await inPreview((doc) => {
+        const el = doc.querySelector('[data-count]');
+        doc.defaultView.outgoingCount = el;
+        doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+        return el.textContent;
+      });
+      await toggle();
+      await sleep(500);
+      assert.equal(await inPreview((doc) => doc.defaultView.outgoingCount.isConnected), true,
+        'the outgoing slide was removed before its paused exit could finish');
+      await toggle();
+      await eventually(() => inPreview((doc) => !doc.defaultView.outgoingCount.isConnected),
+        'the outgoing slide was not removed');
+      assert.equal(await inPreview((doc) => doc.defaultView.outgoingCount.textContent), outgoingCount,
+        'the outgoing count-up kept running');
+      await toggle();
+      await inPreview(next);
+      assert.equal((await state()).playState, 'paused', 'navigating must not resume the preview');
+      assert.equal(await inPreview((doc) => {
+        const slide = doc.querySelector('.slide[data-id]:not(.leaving)');
+        return [...doc.querySelectorAll('.slide[data-id]')].length === 1
+          && doc.defaultView.getComputedStyle(slide).opacity === '1'
+          && doc.defaultView.getComputedStyle(slide.querySelector('.rise')).opacity === '1';
+      }), true, 'navigating while paused must reveal the new slide without leaving the old one visible');
+    });
+
+    await t.test('still and reduced motion render complete content even when starting paused', async () => {
+      const assertStill = async () => {
+        assert.equal((await state()).playState, 'paused');
+        assert.equal(await inPreview((doc) => {
+          const slide = doc.querySelector('.slide[data-id]');
+          const path = slide.querySelector('[data-type]');
+          const total = slide.querySelector('[data-count]');
+          return doc.defaultView.getComputedStyle(slide).opacity === '1'
+            && path.textContent === path.dataset.type && path.querySelector('.name') !== null
+            && Number(total.textContent.replaceAll(',', '')) === Number(total.dataset.count);
+        }), true, 'still and reduced motion should reveal the count and path without animation');
+      };
+      await startPreview('file-lines', '&pause&still');
+      await assertStill();
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await startPreview('file-lines', '&pause');
+      await assertStill();
+    });
+
+    await t.test('the standalone recap keeps its normal controls and complete progress', async () => {
+      await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?w=demo&slide=summary` });
+      await eventually(() => evaluate('!!document.querySelector(".slide[data-id=summary]")'), 'standalone recap did not load');
+      assert.deepEqual(await evaluate(`({
+        previewControlHidden: document.querySelector('#preview-pause').hidden,
+        normalControlVisible: !!document.querySelector('#pause-btn').getClientRects().length,
+        progressIsComplete: !document.querySelector('.seg:not(.done)'),
+        isPlaying: !document.querySelector('.player').classList.contains('paused'),
+      })`), { previewControlHidden: true, normalControlVisible: true, progressIsComplete: true, isPlaying: true });
+    });
   } catch (error) {
     if (browserLog) error.message += `\nChromium: ${browserLog}`;
     throw error;

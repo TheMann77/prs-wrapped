@@ -166,8 +166,12 @@ a { color: inherit; }
   cursor: pointer;
 }
 .preview-pause:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.embed .paused :is(.blob, .float, .spin, .wobble, .caret, .bubble, .duo .link),
-.embed .paused .duo .link::after { animation-play-state: paused; }
+.embed :is(.player.paused, .paused .blob, .backdrop:has(~ .player.paused)) { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .embed:not(.still) .paused :is(.blob, .slide, .slide *),
+  .embed:not(.still) .paused .slide *::before,
+  .embed:not(.still) .paused .slide *::after { animation-play-state: paused; }
+}
 
 /* ---------- stage & slides ---------- */
 .stage { position: absolute; inset: 0; z-index: 2; }
@@ -431,6 +435,10 @@ a.row:hover .name { text-decoration: underline; }
 .summary .v { font-size: 19px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary .grid > :is(:nth-child(4n+1), :nth-child(4n)) .v { color: var(--c1); }
 .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* A slide entered while paused should be visible without playing its reveal. */
+.slide.skip-entrance:not(.leaving),
+.skip-entrance :is(.rise, .pop, .slide-l, .slide-r, .fade, .hbar .fill, .vbar .col, .clock .spoke) { animation: none; }
 
 html.still *, html.still *::before, html.still *::after { animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
 html.still .bubbles, html.still .confetti { display: none; }

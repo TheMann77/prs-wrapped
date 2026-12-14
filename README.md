@@ -14,6 +14,8 @@ It's a zero-build static site: plain HTML, CSS and JS. The stats are fetched onc
 | Pause | Hold anywhere · `Space` · ⏸ button |
 | Pick a year | `?year=2026` (the intro shows buttons once more than one year exists) |
 
+In the example wrap, **Pause preview** freezes both slide progress and the current slide's effects. **Resume preview** picks up where they left off.
+
 QA helpers: `?slide=<id>` jumps to a slide, `&pause` starts paused, and `&still` turns off animations (handy for screenshots).
 
 ## Regenerating data (e.g. next December)
