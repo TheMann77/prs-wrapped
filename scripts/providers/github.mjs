@@ -26,7 +26,6 @@ export class ApiError extends Error {
 
 export const DEFAULT_LIMITS = Object.freeze({ graphql: 450, diffs: 150, ms: 3_600_000 });
 
-let searchQueue = Promise.resolve();
 let lastSearch = -Infinity;
 
 export function defaultToken() {
@@ -49,7 +48,7 @@ function apiUrl(path, base = API, status = 0) {
   try {
     if (typeof path === 'string' && path.trim()) {
       const url = new URL(path, base);
-      if (url.origin === API && !url.username && !url.password) return url;
+      if (url.protocol === 'https:' && url.origin === API && !url.username && !url.password) return url;
     }
   } catch {
     // Do not surface the URL parser's message, which can include the input.
@@ -128,9 +127,12 @@ export function createClient({
     }
   }
 
-  async function wait(ms, reason) {
-    if (now() + ms >= deadline) throw new DeferError(reason);
-    if (ms > 0) await sleep(ms);
+  async function wait(ms, rateLimitReason) {
+    if (now() + ms < deadline) {
+      if (ms > 0) await sleep(ms);
+      if (now() < deadline) return;
+    }
+    throw rateLimitReason ? new DeferError(rateLimitReason) : deadlineError();
   }
 
   async function request(url, init, body, kind, search) {
@@ -156,8 +158,13 @@ export function createClient({
     let redirects = 0;
     while (true) {
       checkBudget(kind);
-      if (search) await wait(lastSearch + SEARCH_INTERVAL - now(), 'GitHub search pacing exceeds the deadline');
-      checkBudget(kind);
+      if (search) {
+        const delay = lastSearch + SEARCH_INTERVAL - now();
+        if (delay > 0) {
+          await wait(delay);
+          continue; // Another caller may have started while this one slept.
+        }
+      }
       const remaining = deadline - now();
       if (remaining <= 0) throw deadlineError();
 
@@ -179,7 +186,7 @@ export function createClient({
         if (now() >= deadline) throw deadlineError();
         if (++failures === MAX_TRANSPORT_ATTEMPTS) throw new ApiError(0, 'GitHub transport failed');
         checkBudget(kind);
-        await wait(2_000 * failures, 'GitHub transport retry exceeds the deadline');
+        await wait(2_000 * failures);
         continue;
       }
 
@@ -205,7 +212,7 @@ export function createClient({
       }
       if (status >= 500 && ++failures < MAX_TRANSPORT_ATTEMPTS) {
         checkBudget(kind);
-        await wait(2_000 * failures, 'GitHub transport retry exceeds the deadline');
+        await wait(2_000 * failures);
         continue;
       }
       if (!ok) throw new ApiError(status);
@@ -227,11 +234,7 @@ export function createClient({
   async function start(path, init, body, kind, forceSearch = false) {
     const url = apiUrl(path);
     const search = forceSearch || url.pathname.startsWith('/search/');
-    if (!search) return request(url, init, body, kind, false);
-    checkBudget(kind);
-    const run = searchQueue.then(() => request(url, init, body, kind, true));
-    searchQueue = run.catch(() => {});
-    return run;
+    return request(url, init, body, kind, search);
   }
 
   return {

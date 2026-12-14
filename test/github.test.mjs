@@ -65,6 +65,17 @@ test('a rate-limit wait that reaches either deadline defers without sleeping or 
   }
 });
 
+test('a rate-limit sleep that overruns the wrap deadline still defers', async () => {
+  let time = 0;
+  const { client } = fixture(async () => json({}, 429, { 'retry-after': '1' }), {
+    limits: { ms: 1_500 },
+    now: () => time,
+    sleep: async () => { time = 1_500; },
+  });
+  await assert.rejects(client.graphql('query { viewer { login } }'), DeferError);
+  assert.equal(client.used.graphql, 1);
+});
+
 test('network failures and 5xx responses share a five-attempt transport allowance', async () => {
   let attempts = 0;
   const { client, waits } = fixture(async () => {
@@ -79,6 +90,23 @@ test('network failures and 5xx responses share a five-attempt transport allowanc
   assert.equal(attempts, 5);
   assert.equal(client.used.graphql, 5);
   assert.deepEqual(waits, [2_000, 4_000, 6_000, 8_000]);
+});
+
+test('transport retry waits use the error for the deadline they would reach', async () => {
+  for (const fetch of [
+    async () => { throw new Error('network unavailable'); },
+    async () => json({}, 503),
+  ]) {
+    for (const [options, ErrorType] of [
+      [{ limits: { ms: 2_000 } }, TooBigError],
+      [{ jobDeadline: 2_000 }, DeferError],
+    ]) {
+      const { client, waits } = fixture(fetch, options);
+      await assert.rejects(client.graphql('query { viewer { login } }'), ErrorType);
+      assert.deepEqual(waits, []);
+      assert.equal(client.used.graphql, 1);
+    }
+  }
 });
 
 test('hard budgets count only actual attempts, including retries and diff redirects', async () => {
@@ -249,20 +277,17 @@ test('caller redirect options cannot forward credentials off origin and redirect
   }
 });
 
-test('REST searches are sequential and paced across clients, including retry attempts', async () => {
+test('REST search starts are paced across clients without waiting for retries to finish', async () => {
   let time = 0;
-  let active = 0;
   const starts = [];
   const options = {
     token: 'fixture-token',
     now: () => time,
     sleep: async (ms) => { time += ms; },
     fetch: async (url) => {
-      assert.equal(++active, 1);
-      starts.push([new URL(url).search, time]);
+      const attempt = starts.push([new URL(url).search, time]);
       await new Promise((resolve) => setImmediate(resolve));
-      active--;
-      return starts.length === 1 ? json({}, 503) : json({ total_count: 0 });
+      return attempt === 1 ? json({}, 503) : json({ total_count: 0 });
     },
   };
   const first = createClient(options);
@@ -272,5 +297,41 @@ test('REST searches are sequential and paced across clients, including retry att
     second.rest('/search/issues?q=second'),
   ]);
   assert.deepEqual(results, [{ total_count: 0 }, { total_count: 0 }]);
-  assert.deepEqual(starts, [['?q=first', 0], ['?q=first', 2_100], ['?q=second', 4_200]]);
+  assert.deepEqual(starts, [['?q=first', 0], ['?q=second', 2_100], ['?q=first', 4_200]]);
+});
+
+test('search pacing rejects a caller that cannot start before its deadline while another search is pending', async () => {
+  // Use one clock for both clients, ahead of the previous test's last search start.
+  const time = 10_000;
+  let markStarted;
+  let finish;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const reply = new Promise((resolve) => { finish = resolve; });
+  const first = createClient({
+    token: 'fixture-token',
+    now: () => time,
+    fetch: () => { markStarted(); return reply; },
+  });
+  const pending = first.search('/search/issues?q=pending');
+  await started;
+  try {
+    for (const [options, ErrorType] of [
+      [{ limits: { ms: 2_100 } }, TooBigError],
+      [{ jobDeadline: time + 2_100 }, DeferError],
+    ]) {
+      let attempts = 0;
+      const { client, waits } = fixture(async () => { attempts++; return json({}); }, {
+        now: () => time,
+        ...options,
+      });
+      const outcome = client.search('/search/issues?q=next').then(() => null, (error) => error);
+      const result = await Promise.race([outcome, new Promise((resolve) => setImmediate(resolve, 'still waiting'))]);
+      assert.ok(result instanceof ErrorType, `Expected ${ErrorType.name}, got ${result}`);
+      assert.equal(attempts, 0);
+      assert.deepEqual(waits, []);
+    }
+  } finally {
+    finish(json({}));
+    await pending;
+  }
 });
