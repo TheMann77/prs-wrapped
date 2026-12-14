@@ -53,6 +53,11 @@ function issuePath(number) {
   return `/issues/${number}`;
 }
 
+function cohortSizeError(total) {
+  if (total > MAX_PRS) return `This is too big to wrap: more than ${MAX_PRS.toLocaleString('en-GB')} merged PRs. Try fewer repositories.`;
+  if (total < MIN_PRS) return `Not enough activity: at least ${MIN_PRS} merged PRs are needed.`;
+}
+
 function sourceListMatches(sources, repos) {
   if (!Array.isArray(sources) || sources.length !== repos.length) return false;
   const byName = new Map(repos.map((repo) => [repo.fullName, repo]));
@@ -331,12 +336,9 @@ export async function runRequests({
     } else {
       let total = 0;
       for (const repo of repos) total += await provider.countCohort(client, repo, year);
-      if (total > MAX_PRS) {
-        await fail(n, `This is too big to wrap: more than ${MAX_PRS.toLocaleString('en-GB')} merged PRs. Try fewer repositories.`);
-        return;
-      }
-      if (total < MIN_PRS) {
-        await fail(n, `Not enough activity: at least ${MIN_PRS} merged PRs are needed.`);
+      const preflightError = cohortSizeError(total);
+      if (preflightError) {
+        await fail(n, preflightError);
         return;
       }
       const { rateLimit } = await client.graphql('query { rateLimit { remaining } }');
@@ -345,6 +347,11 @@ export async function runRequests({
       const veteranChecks = Math.min(total, 150);
       if (rateLimit.remaining < estimateCost(total, repos.length) + 100 + veteranChecks) throw new github.DeferError();
       stats = await buildWrap({ name, repos, year, client, provider });
+      const fetchedError = cohortSizeError(stats.totals.allPrs);
+      if (fetchedError) {
+        await fail(n, fetchedError);
+        return;
+      }
       stats.meta.generatedAt = stats.generatedAt = new Date(now()).toISOString();
     }
     await saveWrap(git, { ...request, stats }, n, verify);

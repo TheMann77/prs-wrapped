@@ -29,9 +29,12 @@ const prs = Array.from({ length: 5 }, (_, i) => ({
   createdAt: '2026-03-01T10:00:00Z', mergedAt: '2026-03-01T11:00:00Z',
   additions: 0, deletions: 0, changedFiles: 0, author: { login: 'contributor', isBot: false }, files: [], reviews: [],
 }));
+const cohortOf = (total) => [...prs, ...Array.from({ length: total - prs.length }, (_, i) => ({
+  ...prs[0], number: prs.length + i + 1, title: 'RAW-COHORT-PR', author: { login: 'automation[bot]', isBot: true },
+}))];
 
 function fixture({ open = [], recent = open, wraps = [], comments = [], remaining = 1000,
-  resolveRepo = () => repo, count = () => 10, cohort = () => prs, initialBuild, afterPost, rejectPush,
+  resolveRepo = () => repo, count = () => 10, cohort = () => cohortOf(10), initialBuild, afterPost, rejectPush,
   remoteWraps, buildHistory, rejectClose, additionalWrap } = {}) {
   const events = [], messages = [];
   let time = Date.parse(timestamp), current = remoteWraps ? 2 : 1, head = rev(current), build = initialBuild ?? { commit: rev(1), status: 'built' };
@@ -157,6 +160,7 @@ test('deduplicates aliases before building a canonical snapshot', async () => {
   assert.deepEqual(result.meta.sources, [source]);
   assert.deepEqual(result.meta.repos, [fullName]);
   assert.equal(result.totals.prs, 5);
+  assert.equal(result.totals.allPrs, 10);
 });
 
 test('one publication check deduplicates sources and blocks unverifiable non-exempt snapshots', async () => {
@@ -503,6 +507,22 @@ test('reserves GraphQL headroom for veteran verification as well as the prefligh
   assert.match(f.messages[0][1], /retry automatically/i);
   assert.equal(f.events.some(([op]) => ['cohort', 'store', 'publish'].includes(op)), false);
 });
+
+for (const [preflight, actual, diagnostic] of [
+  [10, 9, /not enough activity/i],
+  [4000, 4001, /too big to wrap/i],
+]) {
+  test(`rejects a fetched cohort of ${actual} including bots after a preflight count of ${preflight}`, async () => {
+    const { runRequests } = await load();
+    const f = fixture({ open: [issue(1, 'Drift')], count: () => preflight, cohort: () => cohortOf(actual) });
+    await runRequests(f.options);
+    assert.ok(f.events.some(([op]) => op === 'cohort'));
+    assert.match(f.messages[0]?.[1] ?? '', diagnostic);
+    assert.doesNotMatch(JSON.stringify(f.messages), /RAW-COHORT-PR|\?w=/);
+    assert.equal(f.events.some(([op]) => op === 'store' || op === 'publish'), false);
+    assert.deepEqual(f.events.filter(([op]) => op === 'close'), [['close', 1, 'not_planned']]);
+  });
+}
 
 test('entrypoint denies a developer checkout without contacting git or exposing configuration', () => {
   const entrypoint = fileURLToPath(new URL('../scripts/process-requests.mjs', import.meta.url));
