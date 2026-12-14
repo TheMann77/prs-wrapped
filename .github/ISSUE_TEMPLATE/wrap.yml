@@ -1,0 +1,31 @@
+name: Wrap request
+description: Ask for a GitHub Wrapped for up to 5 public repositories
+title: Wrap request
+labels: [wrap-request]
+body:
+  - type: markdown
+    attributes:
+      value: "Check the details below and press **Submit new issue**. A bot will comment here with your link, usually within 15 minutes."
+  - type: input
+    id: name
+    attributes:
+      label: Wrap name
+      description: "Shown as '<name> Wrapped'. 1–30 letters, numbers, spaces or & ' . _ -"
+      placeholder: PRS
+    validations:
+      required: true
+  - type: textarea
+    id: repos
+    attributes:
+      label: Repositories
+      description: 1–5 public GitHub repositories, one per line, as owner/name
+      placeholder: "communitiesuk/prsdb-webapp\ncommunitiesuk/prsdb-infra"
+    validations:
+      required: true
+  - type: input
+    id: year
+    attributes:
+      label: Year
+      placeholder: "2026"
+    validations:
+      required: true
