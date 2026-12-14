@@ -21,7 +21,8 @@ const issue = (number, name, refs, author = number) => ({
 });
 const idFor = (name) => wrapId(name, [fullName], 2026);
 const snapshot = (name, sources = [source]) => ({
-  id: idFor(name), stats: { meta: { name, year: 2026, repos: [fullName], generatedAt: timestamp, sources }, totals: { prs: 7 } },
+  id: idFor(name), stats: { meta: { name, year: 2026, repos: [fullName], generatedAt: timestamp, sources },
+    totals: { prs: 7, allPrs: 10 } },
 });
 const rev = (n) => n.toString(16).padStart(40, '0');
 const prs = Array.from({ length: 5 }, (_, i) => ({
@@ -35,12 +36,13 @@ const cohortOf = (total) => [...prs, ...Array.from({ length: total - prs.length 
 
 function fixture({ open = [], recent = open, wraps = [], comments = [], remaining = 1000,
   resolveRepo = () => repo, count = () => 10, cohort = () => cohortOf(10), initialBuild, afterPost, rejectPush,
-  remoteWraps, buildHistory, rejectClose, additionalWrap } = {}) {
+  remoteWraps, advanceOnOpen = false, buildHistory, rejectClose, additionalWrap } = {}) {
   const events = [], messages = [];
-  let time = Date.parse(timestamp), current = remoteWraps ? 2 : 1, head = rev(current), build = initialBuild ?? { commit: rev(1), status: 'built' };
+  let time = Date.parse(timestamp), current = remoteWraps ? 2 : 1, head = rev(advanceOnOpen ? 1 : current),
+    build = initialBuild ?? { commit: rev(1), status: 'built' };
   const fileMap = (entries) => new Map(entries.map(({ id, stats }) => [id, stats]));
   const revisions = new Map([[rev(1), fileMap(wraps)]]);
-  if (remoteWraps) revisions.set(head, fileMap(remoteWraps));
+  if (remoteWraps) revisions.set(rev(current), fileMap(remoteWraps));
   const history = new Map(comments.map(([n, records]) => [n, [...records]]));
   const json = (value) => structuredClone(value);
   const site = {
@@ -53,6 +55,7 @@ function fixture({ open = [], recent = open, wraps = [], comments = [], remainin
         const page = Number(searchParams.get('page'));
         const state = searchParams.get('state');
         events.push(['page', state, page]);
+        if (advanceOnOpen && state === 'open' && head === rev(1)) head = rev(2);
         return (state === 'open' ? open : recent).slice((page - 1) * 100, page * 100);
       }
       if (pathname === '/pages/builds/latest') {
@@ -237,6 +240,33 @@ test('batches a sibling copy and exact reuse, waiting for the matching build bef
   assert.equal(f.messages.some(([, body]) => /delayed/i.test(body)), false);
 });
 
+test('rebuilds an out-of-bounds exact snapshot that arrives after startup verification', async () => {
+  const { runRequests } = await load();
+  const invalid = snapshot('Original');
+  invalid.stats.totals.allPrs = 4001;
+  const f = fixture({ open: [issue(1, 'Original')], remoteWraps: [invalid], advanceOnOpen: true });
+
+  await runRequests(f.options);
+
+  assert.ok(f.events.some(([op]) => op === 'cohort'));
+  assert.deepEqual(f.events.filter(([op]) => op === 'publish'), [['publish', rev(3)]]);
+  assert.equal((await f.git.readWrapAt(rev(3), invalid.id)).totals.allPrs, 10);
+  assert.match(f.messages[0]?.[1] ?? '', /your wrap is ready/i);
+});
+
+test('does not copy an out-of-bounds sibling when preflight rejects the rebuild', async () => {
+  const { runRequests } = await load();
+  const invalid = snapshot('Original');
+  invalid.stats.totals.allPrs = 9;
+  const f = fixture({ open: [issue(1, 'New')], remoteWraps: [invalid], advanceOnOpen: true, count: () => 9 });
+
+  await runRequests(f.options);
+
+  assert.match(f.messages[0]?.[1] ?? '', /not enough activity/i);
+  assert.deepEqual(f.events.filter(([op]) => op === 'close'), [['close', 1, 'not_planned']]);
+  assert.equal(f.events.some(([op]) => ['cohort', 'store', 'publish'].includes(op)), false);
+});
+
 test('does not describe unbuilt output as published, even when an older wrap is already served', async () => {
   const { runRequests } = await load();
   const f = fixture({ open: [issue(1, 'Original'), issue(2, 'New')], wraps: [snapshot('Original')],
@@ -284,6 +314,19 @@ test('startup refuses to publish an earlier pushed wrap with changed identity or
     assert.ok(f.events.some(([op, msg]) => op === 'log' && /publication halted/i.test(msg)));
   }
 });
+
+for (const [total, status] of [[9, 'errored'], [4001, 'built'], [undefined, 'errored'], ['10', 'errored']]) {
+  test(`startup blocks hosted exact total ${JSON.stringify(total)} when build status is ${status}`, async () => {
+    const { runRequests } = await load();
+    const invalid = snapshot('Pushed');
+    invalid.stats.totals.allPrs = total;
+    const f = fixture({ open: [issue(1, 'Pushed')], remoteWraps: [invalid], initialBuild: { commit: rev(2), status } });
+
+    assert.deepEqual(await runRequests(f.options), { publicationHalted: true });
+    assert.equal(f.events.some(([op]) => ['publish', 'store', 'close'].includes(op)), false);
+    assert.deepEqual(f.messages, []);
+  });
+}
 
 test('rechecks after staging and before the push, not only before writing', async () => {
   const { runRequests } = await load();

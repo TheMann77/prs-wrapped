@@ -54,6 +54,7 @@ function issuePath(number) {
 }
 
 function cohortSizeError(total) {
+  if (!Number.isSafeInteger(total)) return 'Could not verify the total number of merged PRs.';
   if (total > MAX_PRS) return `This is too big to wrap: more than ${MAX_PRS.toLocaleString('en-GB')} merged PRs. Try fewer repositories.`;
   if (total < MIN_PRS) return `Not enough activity: at least ${MIN_PRS} merged PRs are needed.`;
 }
@@ -107,7 +108,7 @@ function pagesPublisher(api, now, sleep, jobDeadline, log, verifyDeployment) {
   let blocked = false;
   let halted = false;
   const halt = () => {
-    if (!halted) log('Pages publication halted: review tracked wrap provenance, source visibility, and the current main revision before retrying. This cannot recall an already requested build or a served snapshot.');
+    if (!halted) log('Pages publication halted: review tracked wrap provenance, cohort sizes, source visibility, and the current main revision before retrying. This cannot recall an already requested build or a served snapshot.');
     halted = true;
   };
   const report = (error, requesting) => {
@@ -323,7 +324,8 @@ export async function runRequests({
     const request = { id, name, year, repos, number: n };
     const wraps = await git.readWraps();
     assertCanWrite(wraps.find((wrap) => wrap.id === id), request);
-    const reuse = findReusable(wraps.filter(({ stats }) => compatible(stats?.meta, year, repos)),
+    const reuse = findReusable(wraps.filter(({ stats }) => compatible(stats?.meta, year, repos)
+      && !cohortSizeError(stats.totals?.allPrs)),
       { id, year, fullNames }, new Date(now()));
     const verify = () => recheck(client, provider, repos);
     if (reuse?.kind === 'same') {
@@ -406,6 +408,8 @@ export async function runRequests({
       if (!Array.isArray(sources) || !sources.length || sources.length > 5
         || !Number.isInteger(meta.year) || !isString(meta.name) || !compatible(meta, meta.year, sources)
         || wrapId(meta.name, meta.repos, meta.year) !== id) throw new PublicRepoError(PUBLIC_ERROR);
+      const sizeError = cohortSizeError(stats.totals?.allPrs);
+      if (sizeError) throw new Error(sizeError);
       for (const source of sources) {
         const prior = identities.get(source.fullName);
         if (prior && !sourceListMatches([prior], [source])) throw new PublicRepoError(PUBLIC_ERROR);
