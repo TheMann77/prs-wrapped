@@ -4,11 +4,13 @@ import { inspect } from 'node:util';
 import { ApiError, DeferError, TooBigError, createClient, defaultToken } from '../scripts/providers/github.mjs';
 import * as github from '../scripts/providers/github.mjs';
 
-const publicRepo = { fullName: 'Owner/project.js', defaultBranch: 'release/v1.2', public: true };
+const publicRepo = { fullName: 'Owner/project.js', repositoryId: 'R_Original', defaultBranch: 'release/v1.2', public: true };
 const restRepo = {
-  full_name: publicRepo.fullName, default_branch: publicRepo.defaultBranch, visibility: 'public', private: false,
+  full_name: publicRepo.fullName, node_id: publicRepo.repositoryId, default_branch: publicRepo.defaultBranch,
+  visibility: 'public', private: false,
 };
-const graphRepo = { nameWithOwner: publicRepo.fullName, visibility: 'PUBLIC', isPrivate: false };
+const graphRepo = { nameWithOwner: publicRepo.fullName, id: publicRepo.repositoryId, visibility: 'PUBLIC', isPrivate: false };
+const wrongId = { ...graphRepo, id: 'R_Replacement' };
 const page = (nodes, endCursor = null) => ({ nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } });
 const search = (nodes, issueCount = nodes.length, cursor = null, repository = graphRepo) => ({
   repository, search: { issueCount, ...page(nodes, cursor) },
@@ -32,7 +34,8 @@ test('resolves canonical repo identity and requires both public visibility flags
       return { ...restRepo, ...flags };
     } };
     assert.deepEqual(await github.resolveRepo(client, ' owner/project.js '), {
-      ...publicRepo, public: expected, webUrl: 'https://github.com/Owner/project.js',
+      ...publicRepo, public: expected, repositoryId: expected ? publicRepo.repositoryId : null,
+      webUrl: 'https://github.com/Owner/project.js',
     });
   }
   for (const status of [403, 404, 451]) {
@@ -44,6 +47,12 @@ test('resolves canonical repo identity and requires both public visibility flags
   }
   await assert.rejects(() => github.resolveRepo({ rest: async () => ({ ...restRepo, full_name: 'Owner/..' }) },
     publicRepo.fullName), ApiError);
+});
+
+test('fails closed when explicitly public REST data lacks a well-formed node ID', async () => {
+  for (const node_id of [undefined, '', 123, 'R_bad\n']) {
+    await assert.rejects(github.resolveRepo({ rest: async () => ({ ...restRepo, node_id }) }, publicRepo.fullName), ApiError);
+  }
 });
 
 test('counts UTC creation-year merges into the default branch without requesting search nodes', async () => {
@@ -66,6 +75,20 @@ test('counts UTC creation-year merges into the default branch without requesting
     await assert.rejects(() => github.countCohort({
       graphql: async () => ({ repository, search: { issueCount: 0 } }),
     }, publicRepo, 2026), ApiError);
+  }
+});
+
+test('requests and binds count and search metadata to the REST node ID', async () => {
+  const graphql = async (query) => {
+    assert.match(query, /\brepository(?:\([^)]*\))?\s*{\s*[^}]*\bid\b/);
+    return search([]);
+  };
+  assert.equal(await github.countCohort({ graphql }, publicRepo, 2026), 0);
+  assert.deepEqual(await github.fetchCohort({ graphql }, publicRepo, 2026), []);
+  for (const repository of [wrongId, { ...graphRepo, id: undefined }]) {
+    const client = { graphql: async () => search([], 0, null, repository) };
+    await assert.rejects(github.countCohort(client, publicRepo, 2026), ApiError);
+    await assert.rejects(github.fetchCohort(client, publicRepo, 2026), ApiError);
   }
 });
 
@@ -141,7 +164,7 @@ test('rejects incomplete or drifting cohort searches and cursor loops', async ()
 test('rejects wrong-repo, private or unverified search nodes before fetching their details', async () => {
   assert.equal(typeof github.fetchCohort, 'function');
   for (const repository of [null, { ...graphRepo, visibility: undefined }, { ...graphRepo, isPrivate: true },
-    { ...graphRepo, nameWithOwner: 'Other/project.js' }]) {
+    { ...graphRepo, nameWithOwner: 'Other/project.js' }, wrongId, { ...graphRepo, id: undefined }]) {
     await assert.rejects(() => github.fetchCohort({ graphql: async (_query, { q }) => {
       assert.ok(january(q));
       return search([prNode(1, { repository, files: page([], 'follow') })]);
@@ -159,8 +182,12 @@ test('follows files and reviews independently and returns only RawPR fields', as
     changedFiles: 101, files: page(firstFiles, 'files-2'), reviews: page(firstReviews, 'reviews-2'),
   });
   const client = { graphql: async (query, variables) => {
-    if (variables.q) return january(variables.q) ? search([node, prNode(2, { author: null })]) : search([]);
+    if (variables.q) {
+      assert.match(query, /on PullRequest\s*{\s*repository\s*{\s*[^}]*\bid\b/);
+      return january(variables.q) ? search([node, prNode(2, { author: null })]) : search([]);
+    }
     assert.match(query, /first:\s*100/);
+    assert.match(query, /\brepository\([^)]*\)\s*{\s*[^}]*\bid\b/);
     assert.equal(variables.owner, 'Owner');
     assert.equal(variables.name, 'project.js');
     assert.equal(variables.number, 1);
@@ -179,6 +206,16 @@ test('follows files and reviews independently and returns only RawPR fields', as
   assert.equal(unavailable.author, null);
 });
 
+test('rejects same-name replacement IDs on files and reviews follow-up pages', async () => {
+  for (const key of ['files', 'reviews']) {
+    const file = { path: 'example.js', additions: 3, deletions: 1 };
+    const node = prNode(1, { [key]: page([], 'follow') });
+    const graphql = async (_query, { q }) => q ? (january(q) ? search([node]) : search([]))
+      : { repository: { ...wrongId, pullRequest: { number: 1, [key]: page(key === 'files' ? [file] : []) } } };
+    await assert.rejects(github.fetchCohort({ graphql }, publicRepo, 2026), ApiError);
+  }
+});
+
 test('rejects wrong-repo, nonpublic, wrong-PR or looping follow-up pages', async () => {
   assert.equal(typeof github.fetchCohort, 'function');
   for (const repository of [
@@ -194,8 +231,8 @@ test('rejects wrong-repo, nonpublic, wrong-PR or looping follow-up pages', async
 
 async function assertVeteranPace() {
   assert.equal(typeof github.fetchVeterans, 'function');
-  const other = { ...publicRepo, fullName: 'Owner/second' };
-  const third = { ...publicRepo, fullName: 'Owner/third', defaultBranch: 'release+stable' };
+  const other = { ...publicRepo, fullName: 'Owner/second', repositoryId: 'R_Second' };
+  const third = { ...publicRepo, fullName: 'Owner/third', repositoryId: 'R_Third', defaultBranch: 'release+stable' };
   const searches = [];
   let time = 30_000;
   const waits = [];
@@ -207,7 +244,7 @@ async function assertVeteranPace() {
     if (url.pathname === '/graphql') {
       const { variables } = JSON.parse(init.body);
       assert.deepEqual(variables, { owner: 'Owner', name: 'third', number: 1 });
-      const identity = { ...graphRepo, nameWithOwner: third.fullName };
+      const identity = { ...graphRepo, nameWithOwner: third.fullName, id: third.repositoryId };
       return json({ data: { repository: { ...identity, pullRequest: prNode(1, {
         repository: identity, baseRefName: third.defaultBranch, createdAt: '2025-12-31T23:59:59Z', author: { login: 'Alice' },
       }) } } });
@@ -222,7 +259,7 @@ async function assertVeteranPace() {
     }
     const repo = [publicRepo, other, third].find(({ fullName }) => url.pathname === `/repos/${fullName}`);
     assert.ok(repo);
-    return json({ ...restRepo, full_name: repo.fullName, default_branch: repo.defaultBranch });
+    return json({ ...restRepo, full_name: repo.fullName, node_id: repo.repositoryId, default_branch: repo.defaultBranch });
   } });
   assert.deepEqual(await github.fetchVeterans(client, [publicRepo, other, third], 2026, ['Alice', 'alice', 'Bob']), ['Alice']);
   assert.equal(searches.length, 4);
@@ -250,7 +287,7 @@ test('does not report definite newcomers from incomplete or unverified veteran s
   }
   for (const [identity, node] of [[{ ...graphRepo, visibility: 'PRIVATE' }, old],
     [graphRepo, { ...old, repository: { ...graphRepo, nameWithOwner: 'Other/project.js' } }],
-    [graphRepo, { ...old, baseRefName: 'release/v1.3' }]]) {
+    [graphRepo, { ...old, baseRefName: 'release/v1.3' }], [wrongId, old], [graphRepo, { ...old, repository: wrongId }]]) {
     await assert.rejects(() => github.fetchVeterans({
       rest: async () => restRepo,
       search: async () => ({ total_count: 1, items: [item], incomplete_results: false }),
@@ -264,16 +301,28 @@ test('does not report definite newcomers from incomplete or unverified veteran s
   }
 });
 
-test('rejects a veteran miss when the searched repository stops being public', async () => {
-  let searched = false;
-  await assert.rejects(() => github.fetchVeterans({
-    rest: async () => searched ? { ...restRepo, visibility: 'private', private: true } : restRepo,
-    search: async () => {
-      searched = true;
-      return { total_count: 0, incomplete_results: false, items: [] };
-    },
-  }, [publicRepo], 2026, ['Alice']), ApiError);
-  assert.equal(searched, true);
+test('rejects a veteran miss after a visibility change or same-name repository replacement', async () => {
+  for (const delta of [{ visibility: 'private', private: true }, { node_id: wrongId.id }]) {
+    let searched = false;
+    await assert.rejects(() => github.fetchVeterans({
+      rest: async () => searched ? { ...restRepo, ...delta } : restRepo,
+      search: async () => {
+        searched = true;
+        return { total_count: 0, incomplete_results: false, items: [] };
+      },
+    }, [publicRepo], 2026, ['Alice']), ApiError);
+    assert.equal(searched, true);
+  }
+});
+
+test('does not request a diff when the caller’s repository has been replaced at the same path', async () => {
+  let diffCalls = 0;
+  const client = {
+    rest: async () => ({ ...restRepo, node_id: wrongId.id }),
+    diff: async () => { diffCalls++; return diff; },
+  };
+  await assert.rejects(github.fetchDiff(client, publicRepo.fullName, 42, { expectedRepo: publicRepo }), ApiError);
+  assert.equal(diffCalls, 0);
 });
 
 test('fetches diff text only from the fixed canonical public PR endpoint', async () => {

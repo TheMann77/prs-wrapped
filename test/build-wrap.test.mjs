@@ -1,12 +1,14 @@
-import { randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildWrap, NotEnoughActivityError, PublicRepoError, resolvePublicRepos } from '../scripts/build-wrap.mjs';
 import { ApiError, DeferError, TooBigError } from '../scripts/providers/github.mjs';
 
-const repo = { fullName: 'Owner/Repo', defaultBranch: 'main', public: true };
+const repo = { fullName: 'Owner/Repo', repositoryId: 'R_Original', defaultBranch: 'main', public: true };
+const replacement = { ...repo, repositoryId: 'R_Replacement' };
 const human = { login: 'person', isBot: false };
 const bot = { login: 'dependabot[bot]', isBot: true };
 const pr = (number, { author = human, additions = 0, deletions = 0, files = [] } = {}) => ({
@@ -48,15 +50,27 @@ test('canonical aliases are deduped for resolution, build and metadata', async (
   const stats = await run(fake(zeroes, {
     fetchCohort: async () => { cohortCalls++; return zeroes; },
     fetchVeterans: async (_client, repos) => { assert.equal(repos.length, 1); return []; },
-  }), { repos: [...resolved, { ...repo, fullName: 'OWNER/REPO' }] });
+  }), { repos: [{ ...resolved[0], webUrl: 'https://github.com/Owner/Repo', extra: 'not provenance' },
+    { ...repo, fullName: 'OWNER/REPO' }] });
   assert.equal(cohortCalls, 1);
   assert.equal(stats.totals.prs, 5);
   assert.deepEqual(stats.meta.repos, [repo.fullName]);
+  assert.deepEqual(stats.meta.sources, [{ fullName: repo.fullName, repositoryId: repo.repositoryId, defaultBranch: repo.defaultBranch }]);
+});
+
+test('canonical aliases with conflicting immutable IDs fail before cohort acquisition', async () => {
+  const provider = fake(zeroes, {
+    resolveRepo: async (_client, ref) => ref === 'owner/old' ? repo : replacement,
+    fetchCohort: () => assert.fail('Conflicting source IDs cannot be acquired'),
+  });
+  await assert.rejects(resolvePublicRepos({}, ['owner/old', 'OWNER/REPO'], provider), PublicRepoError);
+  await assert.rejects(run(provider, { repos: [repo, { ...replacement, fullName: 'OWNER/REPO' }] }), PublicRepoError);
 });
 
 test('rejects repos without explicit public visibility before acquisition', async () => {
   const { public: _ignored, ...unknown } = repo;
-  for (const unverified of [unknown, { ...repo, public: false }, { ...repo, public: 'public' }, null]) {
+  for (const unverified of [unknown, { ...repo, public: false }, { ...repo, public: 'public' }, null,
+    { ...repo, repositoryId: undefined }, { ...repo, repositoryId: 'R_bad\n' }]) {
     const provider = fake(zeroes, { fetchCohort: () => assert.fail('Cohort must not be fetched') });
     await assert.rejects(run(provider, { repos: [unverified] }), PublicRepoError);
     await assert.rejects(resolvePublicRepos({}, ['owner/repo'], { ...provider, resolveRepo: async () => unverified }), PublicRepoError);
@@ -66,13 +80,33 @@ test('rejects repos without explicit public visibility before acquisition', asyn
 test('rejects an identity, default branch or visibility change before reusing a cache', async (t) => {
   const cacheDir = useCache(t);
   await run(fake(), { cacheDir });
-  for (const renamed of [{ ...repo, fullName: 'Owner/Replaced' }, { ...repo, defaultBranch: 'trunk' }, { ...repo, public: false }]) {
+  for (const renamed of [{ ...repo, fullName: 'Owner/Replaced' }, { ...repo, defaultBranch: 'trunk' }, { ...repo, public: false }, replacement]) {
     await assert.rejects(run(fake(zeroes, {
       resolveRepo: async () => renamed,
       fetchCohort: () => assert.fail('Changed scope cannot be fetched'),
       fetchVeterans: () => assert.fail('Cached authors cannot be used after a scope change'),
     }), { cacheDir }), PublicRepoError);
   }
+});
+
+test('a freshly resolved same-name replacement cannot use the original cohort cache', async (t) => {
+  const cacheDir = useCache(t);
+  const original = await run(fake(), { cacheDir });
+  const current = await run(fake([...zeroes, pr(16)], { resolveRepo: async () => replacement }), {
+    cacheDir, repos: [replacement],
+  });
+  assert.equal(original.totals.prs, 5);
+  assert.equal(current.totals.prs, 6);
+  assert.equal(current.meta.sources[0].repositoryId, replacement.repositoryId);
+});
+
+test('ignores legacy cache entries with no immutable source identity', async (t) => {
+  const cacheDir = useCache(t);
+  const key = createHash('sha256').update(JSON.stringify([1, 'github', 2026, [['owner/repo', 'main']]])).digest('hex');
+  mkdirSync(cacheDir, { recursive: true });
+  writeFileSync(join(cacheDir, `${key}.json`), JSON.stringify({ 'owner/repo': zeroes }));
+  const stats = await run(fake([...zeroes, pr(16)]), { cacheDir });
+  assert.equal(stats.totals.prs, 6);
 });
 
 test('rejects a visibility change after acquisition instead of returning publishable stats', async () => {
@@ -83,11 +117,23 @@ test('rejects a visibility change after acquisition instead of returning publish
   })), PublicRepoError);
 });
 
-test('rechecks public scope before a diff read', async () => {
+test('rejects replacement detected during a diff read before returning publishable stats', async () => {
   let current = repo;
   await assert.rejects(run(fake([...zeroes, change(1)], {
     resolveRepo: async () => current,
-    fetchVeterans: async () => { current = { ...repo, public: false }; return []; },
+    fetchDiff: async (_client, _name, _number, { expectedRepo }) => {
+      assert.equal(expectedRepo.repositoryId, repo.repositoryId);
+      current = replacement;
+      return validDiff;
+    },
+  })), PublicRepoError);
+});
+
+test('rechecks immutable scope before a diff read', async () => {
+  let current = repo;
+  await assert.rejects(run(fake([...zeroes, change(1)], {
+    resolveRepo: async () => current,
+    fetchVeterans: async () => { current = replacement; return []; },
   })), PublicRepoError);
 });
 
@@ -113,7 +159,7 @@ test('withheld file data survives a cache round trip without file ranking winner
 test('cache separates years, default branches and cohort composition, and refresh bypasses it', async (t) => {
   const cacheDir = useCache(t);
   const branch = { ...repo, defaultBranch: 'trunk' };
-  const another = { ...repo, fullName: 'Owner/Another' };
+  const another = { ...repo, fullName: 'Owner/Another', repositoryId: 'R_Another' };
   const provider = (resolved) => fake(zeroes, {
     resolveRepo: async (_client, ref) => ref === another.fullName ? another : resolved,
     fetchCohort: async () => { calls++; return zeroes; },

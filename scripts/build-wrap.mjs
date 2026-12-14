@@ -13,11 +13,12 @@ export class BuildWrapError extends Error {}
 
 const cacheRoot = fileURLToPath(new URL('../data/raw', import.meta.url));
 const repoKey = (r) => r.fullName.toLowerCase();
-const publicRequired = () => new PublicRepoError('A repository is missing, inaccessible, or not explicitly public.');
-const scopeChanged = () => new PublicRepoError('A repository is no longer public at the expected canonical name and default branch.');
+const publicRequired = () => new PublicRepoError('A repository is missing, inaccessible, or lacks a verified public identity.');
+const scopeChanged = () => new PublicRepoError('A repository no longer matches the expected public identity, canonical name, and default branch.');
 
 function assertPublic(repo) {
-  if (repo?.public !== true || typeof repo.fullName !== 'string' || !REPO_RE.test(repo.fullName)
+  if (repo?.public !== true || !github.isRepositoryId(repo.repositoryId)
+    || typeof repo.fullName !== 'string' || !REPO_RE.test(repo.fullName)
     || /\/\.{1,2}$/.test(repo.fullName) || typeof repo.defaultBranch !== 'string' || !repo.defaultBranch) {
     throw publicRequired();
   }
@@ -25,11 +26,15 @@ function assertPublic(repo) {
 
 function distinctPublicRepos(repos) {
   const found = new Map();
+  const namesById = new Map();
   for (const repo of repos) {
     assertPublic(repo);
     const key = repoKey(repo);
     const existing = found.get(key);
-    if (existing && existing.defaultBranch !== repo.defaultBranch) throw scopeChanged();
+    const previousName = namesById.get(repo.repositoryId);
+    if ((existing && (existing.repositoryId !== repo.repositoryId || existing.defaultBranch !== repo.defaultBranch))
+      || (previousName && previousName !== key)) throw scopeChanged();
+    namesById.set(repo.repositoryId, key);
     if (!existing) found.set(key, repo);
   }
   if (!found.size) throw publicRequired();
@@ -61,7 +66,8 @@ export async function resolvePublicRepos(client, refs, provider = github) {
 async function recheckRepo(client, provider, repo) {
   const current = await providerCall('Public repository recheck', () => provider.resolveRepo(client, repo.fullName));
   if (current?.public !== true || typeof current.fullName !== 'string'
-    || repoKey(current) !== repoKey(repo) || current.defaultBranch !== repo.defaultBranch) throw scopeChanged();
+    || repoKey(current) !== repoKey(repo) || current.repositoryId !== repo.repositoryId
+    || current.defaultBranch !== repo.defaultBranch) throw scopeChanged();
 }
 
 function statIfPresent(path) {
@@ -79,8 +85,8 @@ function localCache(cacheDir, repos, year, provider) {
     throw new BuildWrapError('The local cache must be under data/raw.');
   }
   const sources = [...repos].sort((a, b) => repoKey(a).localeCompare(repoKey(b)))
-    .map((r) => [repoKey(r), r.defaultBranch]);
-  const key = createHash('sha256').update(JSON.stringify([1, provider.name, year, sources])).digest('hex');
+    .map((r) => [repoKey(r), r.repositoryId, r.defaultBranch]);
+  const key = createHash('sha256').update(JSON.stringify([2, provider.name, year, sources])).digest('hex');
   const file = join(dir, `${key}.json`);
   const checkPath = () => {
     let path = resolve(cacheRoot, '..');
@@ -241,7 +247,7 @@ export async function buildWrap({ name, repos, year, client, provider = github, 
         await recheckRepo(client, provider, repo);
         const diff = await providerCall('Diff acquisition', async () => {
           try {
-            return await provider.fetchDiff(client, fullName, number);
+            return await provider.fetchDiff(client, fullName, number, { expectedRepo: repo });
           } catch (error) {
             if (unavailableDiff(error)) return null;
             throw error;
@@ -254,6 +260,7 @@ export async function buildWrap({ name, repos, year, client, provider = github, 
       },
     });
     await recheck();
+    stats.meta.sources = sources.map(({ fullName, repositoryId, defaultBranch }) => ({ fullName, repositoryId, defaultBranch }));
     return stats;
   } catch (error) {
     if (error instanceof BuildWrapError || error instanceof PublicRepoError || error instanceof NotEnoughActivityError

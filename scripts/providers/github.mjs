@@ -260,6 +260,8 @@ const PLAIN_SEARCH_BRANCH = /^[a-z0-9_][a-z0-9._/-]*$/i;
 const SEARCH_LOGIN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
 const positiveInt = (value) => Number.isSafeInteger(value) && value > 0;
 const sameRepo = (a, b) => typeof a === 'string' && a.toLowerCase() === b.toLowerCase();
+export const isRepositoryId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
+  && !/[^A-Za-z0-9_+/=-]/.test(value);
 
 function repoRef(fullName) {
   const parts = typeof fullName === 'string' && REPO_REF.exec(fullName);
@@ -282,9 +284,11 @@ export async function resolveRepo(client, ref) {
   }
   const canonical = repoRef(r?.full_name);
   if (typeof r.default_branch !== 'string') throw new ApiError(0, 'Invalid GitHub default branch');
+  const isPublic = r.visibility === 'public' && r.private === false;
+  if (isPublic && !isRepositoryId(r.node_id)) throw new ApiError(0, 'Invalid GitHub repository identity');
   return {
     fullName: r.full_name, defaultBranch: r.default_branch,
-    public: r.visibility === 'public' && r.private === false,
+    public: isPublic, repositoryId: isPublic ? r.node_id : null,
     webUrl: `https://github.com/${canonical.path}`,
   };
 }
@@ -297,10 +301,12 @@ function baseSearchQualifier(branch) {
 }
 
 function publicRepo(repo) {
-  if (repo?.public !== true) throw new ApiError(0, 'GitHub repository is not verified public');
+  if (repo?.public !== true || !isRepositoryId(repo.repositoryId)) {
+    throw new ApiError(0, 'GitHub repository identity is not verified public');
+  }
   const { owner, repoName } = repoRef(repo.fullName);
   const branch = repo.defaultBranch;
-  return { fullName: repo.fullName, branch, baseQualifier: baseSearchQualifier(branch), owner, name: repoName };
+  return { fullName: repo.fullName, repositoryId: repo.repositoryId, branch, baseQualifier: baseSearchQualifier(branch), owner, name: repoName };
 }
 
 function cohortYear(year) {
@@ -308,7 +314,7 @@ function cohortYear(year) {
   return year;
 }
 
-const REPO_FIELDS = 'nameWithOwner visibility isPrivate';
+const REPO_FIELDS = 'id nameWithOwner visibility isPrivate';
 const PR_SCOPE = `repository { ${REPO_FIELDS} } baseRefName createdAt mergedAt`;
 const FILE_FIELDS = 'path additions deletions';
 const REVIEW_FIELDS = 'author { login __typename } state submittedAt comments { totalCount }';
@@ -331,8 +337,9 @@ const VETERAN_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { ${REPO_FIELDS}
     pullRequest(number: $number) { ${PR_SCOPE} number author { login } } } }`;
 
-function verifyPublicRepository(metadata, fullName) {
-  if (!sameRepo(metadata?.nameWithOwner, fullName) || metadata.visibility !== 'PUBLIC' || metadata.isPrivate !== false) {
+function verifyPublicRepository(metadata, repo) {
+  if (!sameRepo(metadata?.nameWithOwner, repo.fullName) || metadata.id !== repo.repositoryId
+    || metadata.visibility !== 'PUBLIC' || metadata.isPrivate !== false) {
     throw new ApiError(0, 'GitHub response did not verify the expected public repository');
   }
 }
@@ -353,7 +360,7 @@ export async function countCohort(client, repo, year) {
   const y = cohortYear(year);
   const q = searchQuery(verified, { from: `${y}-01-01`, to: `${y}-12-31` });
   const data = await client.graphql(COUNT_QUERY, { ...repoVariables(verified), q });
-  verifyPublicRepository(data?.repository, verified.fullName);
+  verifyPublicRepository(data?.repository, verified);
   return issueCount(data.search);
 }
 
@@ -382,7 +389,7 @@ function utcDay(timestamp) {
 }
 
 function verifyPr(pr, repo) {
-  verifyPublicRepository(pr.repository, repo.fullName);
+  verifyPublicRepository(pr.repository, repo);
   if (pr.baseRefName !== repo.branch) throw new ApiError(0, 'GitHub PR did not match the requested base branch');
   utcDay(pr.mergedAt);
   return utcDay(pr.createdAt);
@@ -399,7 +406,7 @@ async function completeConnection(client, repo, pr, key, query) {
     const cursor = nextCursor(page, seen);
     if (cursor === null) return all;
     const data = await client.graphql(query, { ...repoVariables(repo), number: pr.number, cursor });
-    verifyPublicRepository(data?.repository, repo.fullName);
+    verifyPublicRepository(data?.repository, repo);
     const next = data.repository.pullRequest;
     if (next?.number !== pr.number) throw new ApiError(0, 'GitHub response did not match the requested pull request');
     page = next[key];
@@ -422,7 +429,7 @@ export async function fetchCohort(client, repo, year, { log = () => {} } = {}) {
     let cursor = null;
     do {
       const data = await client.graphql(SEARCH_QUERY, { ...repoVariables(verified), q, cursor });
-      verifyPublicRepository(data?.repository, verified.fullName);
+      verifyPublicRepository(data?.repository, verified);
       const total = issueCount(data.search);
       if (cursor === null && total > 1000) {
         const halves = splitWindow(window);
@@ -464,12 +471,12 @@ export async function fetchCohort(client, repo, year, { log = () => {} } = {}) {
   return out;
 }
 
-async function checkPublicPath(client, fullName) {
+async function checkPublicPath(client, fullName, expected) {
   const repo = await resolveRepo(client, fullName);
-  if (!repo?.public || !sameRepo(repo.fullName, fullName)) {
+  if (!repo?.public || !sameRepo(repo.fullName, fullName)
+    || (expected && (repo.repositoryId !== expected.repositoryId || repo.defaultBranch !== expected.branch))) {
     throw new ApiError(0, 'GitHub repository is not verified public at the requested path');
   }
-  return repo;
 }
 
 /** Logins with a pre-year PR merged into a requested default branch; null when author lookups are capped. */
@@ -498,10 +505,7 @@ export async function fetchVeterans(client, repos, year, logins, { max = 150 } =
   }));
   async function checkSources() {
     for (const rs of byBranch.values()) {
-      for (const { fullName, branch } of rs) {
-        const current = await checkPublicPath(client, fullName);
-        if (current.defaultBranch !== branch) throw new ApiError(0, 'GitHub default branch changed during veteran search');
-      }
+      for (const repo of rs) await checkPublicPath(client, repo.fullName, repo);
     }
   }
 
@@ -525,7 +529,7 @@ export async function fetchVeterans(client, repos, year, logins, { max = 150 } =
       if (!repo || !positiveInt(hit.number)) throw new ApiError(0, 'Invalid GitHub veteran search hit');
 
       const data = await client.graphql(VETERAN_QUERY, { ...repoVariables(repo), number: hit.number });
-      verifyPublicRepository(data?.repository, repo.fullName);
+      verifyPublicRepository(data?.repository, repo);
       const pr = data.repository.pullRequest;
       if (pr?.number !== hit.number || !sameRepo(pr.author?.login, key) || verifyPr(pr, repo) >= `${y}-01-01`) {
         throw new ApiError(0, 'GitHub PR did not match the veteran search');
@@ -538,9 +542,11 @@ export async function fetchVeterans(client, repos, year, logins, { max = 150 } =
   return veterans;
 }
 
-export async function fetchDiff(client, fullName, number) {
+export async function fetchDiff(client, fullName, number, { expectedRepo } = {}) {
   const { path } = repoRef(fullName);
   if (!positiveInt(number)) throw new ApiError(0, 'Invalid GitHub pull request number');
-  await checkPublicPath(client, fullName);
+  const expected = expectedRepo === undefined ? null : publicRepo(expectedRepo);
+  if (expected && !sameRepo(expected.fullName, fullName)) throw new ApiError(0, 'GitHub diff path did not match the expected repository');
+  await checkPublicPath(client, fullName, expected);
   return client.diff(`/repos/${path}/pulls/${number}`, { followRedirects: false });
 }

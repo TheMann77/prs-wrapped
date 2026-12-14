@@ -12,21 +12,41 @@ Use one `createClient()` per wrap so all calls share that wrap's request budget.
 | Export | Contract |
 | --- | --- |
 | `name` | `'github'` |
-| `resolveRepo(client, ref)` | Accepts `owner/name`; returns `{ fullName, defaultBranch, public, webUrl }`, or `null` if missing or inaccessible. Aliases can resolve to a different canonical name. `public` is true only with explicit public visibility and `private: false`. |
+| `resolveRepo(client, ref)` | Accepts `owner/name`; returns `{ fullName, repositoryId, defaultBranch, public, webUrl }`, or `null` if missing or inaccessible. Aliases can resolve to a different canonical name. Public repos require explicit public visibility, `private: false`, and a valid REST `node_id` (the GraphQL `id`). Nonpublic resolutions have `repositoryId: null`. |
 | `countCohort(client, repo, year)` | GraphQL search count without fetching PR nodes. |
 | `fetchCohort(client, repo, year, { log } = {})` | All cohort PRs as `RawPR[]`. Searches by month, bisects windows above the search cap, and rejects incomplete or inconsistent pages instead of returning a partial cohort. |
 | `fetchVeterans(client, repos, year, logins, { max = 150 } = {})` | Distinct logins with a PR created before the year and merged into a requested default branch, or `null` above the lookup limit. Incomplete searches fail rather than classifying authors as newcomers. |
-| `fetchDiff(client, fullName, number)` | Diff text for a positive PR number at a verified public canonical GitHub path. Redirects are refused; callers must still recheck public availability before using cached data or publishing. |
+| `fetchDiff(client, fullName, number, { expectedRepo } = {})` | Diff text for a positive PR number at a verified public canonical GitHub path. When supplied, `expectedRepo` also binds the read to the resolved ID and default branch. Redirects are refused; callers must still recheck source identity and visibility before using cached data or publishing. |
 | `avatarUrl(login)`, `profileUrl(login)` | GitHub URLs with the login encoded as one path segment. |
 
 Cohort and veteran lookups require resolved, public repository objects. The
-provider checks the identity and visibility of repository data before using it
-and checks returned PRs against the exact default branch. Simple names use an
+provider checks the canonical name, immutable ID and visibility of GraphQL
+repository data before using it, including search result nodes and follow-up
+pages. It also checks returned PRs against the exact default branch. Simple names use an
 unquoted `base:` qualifier; other safe names are quoted (e.g.
 `base:"release+stable"`). Names containing a double quote are unsupported
 even if valid Git refs: the provider does not attempt to escape them in search
 syntax. Backslashes, whitespace, and control characters are also rejected
 before searching.
+
+## Source provenance and reuse
+
+`buildWrap` deduplicates aliases only when the case-insensitive canonical name,
+immutable ID and default branch all match. Its versioned local cohort cache is
+scoped to the provider, year, and those source values; pre-identity caches are
+not reused. The build rechecks public identity and branch before reading cached
+cohorts, around diff reads, and before returning publishable stats.
+
+New wraps keep `meta.repos` and add
+`meta.sources: [{ fullName, repositoryId, defaultBranch }]`. These entries only
+contain allowlisted public source provenance, not REST responses. Task 9 must
+require an exact source-set match (case-insensitive canonical names, exact IDs
+and branches, same provider and year) against revalidated public sources before
+reusing either a same-ID or sibling wrap; the current name-only `findReusable`
+helper does not verify provenance. A wrap without complete provenance, including
+the migrated PRS snapshot, remains readable at its existing link but is not
+reusable. Rebuild it on request rather than assigning today's IDs to historical
+content.
 
 ## Cohort and data shape
 
