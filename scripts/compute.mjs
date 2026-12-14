@@ -9,16 +9,20 @@ export const STOP_WORDS = new Set(`a an and are as at be but by for from has hav
   pdjb prsd via vs per also only just all any some new add adds added adding update updates updated updating fix fixes fixed fixing remove removes removed removing
   use uses using make makes made change changes changed feat chore wip bump merge revert part`.split(/\s+/).filter(Boolean));
 
-const PREFIX_RE = /\b([A-Za-z][A-Za-z0-9]{1,9}?)[-_ ]?(\d{1,6})\b/g;
+// Try the explicit separator first: OPS2-1 is not a compact OPS-2.
+const TICKET_RE = /\b(?:([a-z][a-z0-9]{1,9})[-_ ]|([a-z][a-z0-9]{1,9}?))(\d{1,6})\b/gi;
+const ticketPrefix = (explicit, compact) => (explicit ?? compact).toUpperCase();
 const NOT_TICKETS = new Set('HTTP HTTPS UTF ISO SHA PR CVE ES TLS SSL IPV OAUTH MD H V JDK JAVA NODE PY PYTHON GO RFC RELEASE SPRINT PHASE VERSION STEP PART ISSUE'.split(' '));
 const COMMON_WORDS = new Set([...STOP_WORDS].filter((word) => word !== 'pdjb' && word !== 'prsd'));
-const notTicket = (prefix) => NOT_TICKETS.has(prefix) || COMMON_WORDS.has(prefix.toLowerCase()) || /^[A-Z]\d+$/.test(prefix);
-const ticketRe = (prefix, includeNone = false) => new RegExp(`\\b${prefix}[-_ ]?(\\d{1,6}${includeNone ? '|none' : ''})\\b`, 'gi');
+const notTicket = (prefix) => {
+  const stem = prefix.replace(/\d+$/, '');
+  return NOT_TICKETS.has(stem) || COMMON_WORDS.has(stem.toLowerCase()) || /^[A-Z]\d+$/.test(prefix);
+};
 
 /** Count each prefix once per PR; the winner must occur in at least five PRs and 10% of the cohort. */
 export function detectTicketPrefix(prs) {
   const counts = countBy(prs, (pr) => [...new Set(
-    [...pr.title.matchAll(PREFIX_RE)].map((match) => match[1].toUpperCase()).filter((prefix) => !notTicket(prefix)),
+    [...pr.title.matchAll(TICKET_RE)].map(([, explicit, compact]) => ticketPrefix(explicit, compact)).filter((prefix) => !notTicket(prefix)),
   )]);
   const [best] = rank(counts, 1);
   return best && best.count >= 5 && best.count * 10 >= prs.length ? best.key : null;
@@ -98,6 +102,8 @@ export function charChange(diff) {
   let total = 0;
   let del = [];
   let add = [];
+  let oldLines = 0;
+  let newLines = 0;
   const flush = () => {
     for (let i = 0; i < Math.max(del.length, add.length); i++) {
       const a = del[i];
@@ -117,15 +123,37 @@ export function charChange(diff) {
     add = [];
   };
   for (const line of diff.split('\n')) {
-    if (line.startsWith('\\')) continue;
-    if (line.startsWith('+++') || line.startsWith('---')) flush();
-    else if (line.startsWith('-')) del.push(line.slice(1));
-    else if (line.startsWith('+')) add.push(line.slice(1));
-    else flush();
+    const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+    if (hunk) {
+      flush();
+      oldLines = Number(hunk[1] ?? 1);
+      newLines = Number(hunk[2] ?? 1);
+      continue;
+    }
+    // Outside the hunk, ---/+++ are metadata; inside it, only the first sign is a diff marker.
+    if ((!oldLines && !newLines) || line.startsWith('\\')) continue;
+    if (line[0] === '-' && oldLines) {
+      oldLines--;
+      del.push(line.slice(1));
+    } else if (line[0] === '+' && newLines) {
+      newLines--;
+      add.push(line.slice(1));
+    } else {
+      flush();
+      if (line[0] === ' ' && oldLines && newLines) {
+        oldLines--;
+        newLines--;
+      } else {
+        oldLines = newLines = 0;
+      }
+    }
   }
   flush();
   return total;
 }
+
+const minChars = (pr) => Math.ceil(lines(pr) / 2);
+const hasMeasuredChars = (chars, pr) => Number.isInteger(chars) && chars >= minChars(pr);
 
 /**
  * The PR(s) with the fewest characters changed. Each changed line costs at least one character (a -/+ pair at least one
@@ -136,10 +164,10 @@ export async function smallestByChars(prs, diffChars) {
   let best = Infinity;
   let winners = [];
   for (const pr of pool) {
-    if (Math.ceil(lines(pr) / 2) > best) break;
+    if (minChars(pr) > best) break;
     const chars = await diffChars(pr.repo, pr.number);
     // Later candidates have equal or higher lower bounds, so this unknown could still win or tie.
-    if (!Number.isFinite(chars)) return { pr: null };
+    if (!hasMeasuredChars(chars, pr)) return { pr: null };
     if (chars < best) {
       best = chars;
       winners = [pr];
@@ -157,7 +185,7 @@ async function biggestByLines(prs, diffChars) {
   const measured = [];
   for (const pr of candidates) {
     const chars = await diffChars(pr.repo, pr.number);
-    if (!Number.isFinite(chars)) {
+    if (!hasMeasuredChars(chars, pr)) {
       return { tieUnresolved: true, lines: lines(pr), tiedWith, jointWith: candidates.map((p) => summarise(p)) };
     }
     measured.push({ pr, chars });
@@ -226,11 +254,13 @@ export function reviewStats(prs) {
 
 export function ticketStats(prs, prefix) {
   if (!prefix) return { prefix: null, distinct: 0, prsWithTicket: 0, top: [] };
-  const re = ticketRe(prefix);
+  const selected = prefix.toUpperCase();
   const tickets = new Map();
   let prsWithTicket = 0;
   for (const pr of prs) {
-    const ids = new Set([...pr.title.matchAll(re)].map((m) => `${prefix}-${m[1]}`));
+    const ids = new Set([...pr.title.matchAll(TICKET_RE)].flatMap(([, explicit, compact, id]) =>
+      ticketPrefix(explicit, compact) === selected ? [`${prefix}-${id}`] : [],
+    ));
     if (ids.size) prsWithTicket++;
     for (const id of ids) {
       if (!tickets.has(id)) tickets.set(id, []);
@@ -251,10 +281,15 @@ export function ticketStats(prs, prefix) {
 }
 
 export function titleWords(prs, prefix, n = 40) {
-  const re = prefix && ticketRe(prefix, true);
+  const selected = prefix?.toUpperCase();
+  const noneRe = prefix && new RegExp(`\\b${prefix}[-_ ]?none\\b`, 'gi');
   const tokenised = prs.map((pr) => {
     let title = pr.title.replace(/\b(?:[a-z][a-z0-9]{1,9}[-_]none|no[-_ ]+ticket)\b/gi, ' ');
-    if (re) title = title.replace(re, ' ');
+    if (noneRe) {
+      title = title.replace(noneRe, ' ').replace(TICKET_RE, (token, explicit, compact) =>
+        ticketPrefix(explicit, compact) === selected ? ' ' : token,
+      );
+    }
     return title.toLowerCase()
       .replace(/[`'"’]/g, '')
       .split(/[^a-z0-9]+/)
@@ -407,7 +442,7 @@ export function newcomers(veterans, humanPrs) {
 }
 
 /**
- * `diffChars(repo, number)` returns a measured character count or null for an unavailable/incomplete diff.
+ * `diffChars(repo, number)` returns an integer character count or null for an unavailable/incomplete diff.
  * An unresolved `biggest` has exact `lines` and line leaders in `jointWith`, with no top-level PR or `chars`.
  */
 export async function computeAll(rawByRepo, { year, name, provider = 'github', diffChars, veterans = [] }) {

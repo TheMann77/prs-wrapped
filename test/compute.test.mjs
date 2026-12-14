@@ -53,12 +53,30 @@ test('smallest PR is the fewest characters changed, with joint winners', async (
 });
 
 test('charChange counts only the characters that differ', () => {
-  const diff = (body) => `diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,3 +1,3 @@\n ctx\n${body}\n ctx`;
+  const diff = (body, oldCount = 3) => `diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,${oldCount} +1,3 @@\n ctx\n${body}\n ctx`;
   assert.equal(charChange(diff('-  retention = 7\n+  retention = 35')), 3);
   assert.equal(charChange(diff('-Hello world\n+Hello world.')), 1);
-  assert.equal(charChange(diff('+new line')), 8);
-  assert.equal(charChange(diff('+')), 1);
-  assert.equal(charChange(diff('-same\n\\ No newline at end of file\n+same')), 1);
+  assert.equal(charChange(diff('+new line', 2)), 8);
+  assert.equal(charChange(diff('+', 2)), 1);
+  assert.equal(charChange('--- a/f\n+++ b/f\n@@ -1 +1 @@\n-same\n\\ No newline at end of file\n+same\n'), 1);
+});
+
+test('charChange counts header-like hunk lines but not the next file headers', () => {
+  const diff = [
+    '--- a/file',
+    '+++ b/file',
+    '@@ -1 +1 @@',
+    '--- same',
+    '\\ No newline at end of file',
+    '+++ same',
+    '\\ No newline at end of file',
+    '--- /dev/null',
+    '+++ b/other',
+    '@@ -0,0 +1 @@',
+    '+++value',
+    '',
+  ].join('\n');
+  assert.equal(charChange(diff), 11); // Four changed signs, plus seven added characters.
 });
 
 test('biggest code PRs count only source-code lines', async () => {
@@ -171,11 +189,16 @@ test('ticket detection counts each prefix once per PR and resolves ties determin
 
 test('ticket detection needs five PRs and ten percent of the cohort, excluding tech and version tokens', () => {
   const detect = (titles) => detectTicketPrefix(titles.map((title) => pr({ title })));
-  const tech = 'CVE-1 RFC-1 UTF-8 HTTP-2 IPv6 JDK-20 NODE-20 [v3-1-test] Bump tool to 1.2';
+  const tech = 'CVE-1 RFC-1 UTF-8 HTTP-2 IPv6 JDK-20 NODE-20 [v3-1-test] RFC2-1 step2-3 Bump tool to 1.2';
   const tagged = Array.from({ length: 5 }, (_, i) => `${tech} PDJB-${i}`);
   assert.equal(detect(Array(5).fill(tech)), null);
   assert.equal(detect([...tagged, ...Array(45).fill(tech)]), 'PDJB');
   assert.equal(detect([...tagged, ...Array(46).fill(tech)]), null);
+});
+
+test('ticket detection prefers an explicit separator after a digit-bearing prefix', () => {
+  const prs = ['OPS2-1-fix', 'ops2_2', 'OPS2 3', '[OPS2-4]', 'OPS2-5'].map((title) => pr({ title }));
+  assert.equal(detectTicketPrefix(prs), 'OPS2');
 });
 
 test('ticket stats keep canonical PR refs and match only the selected prefix', () => {
@@ -188,10 +211,23 @@ test('ticket stats keep canonical PR refs and match only the selected prefix', (
   assert.deepEqual(ticketStats([a], null), { prefix: null, distinct: 0, prsWithTicket: 0, top: [] });
 });
 
+test('ticket stats do not count an explicit ticket as a shorter compact ticket', () => {
+  const prs = [pr({ title: 'OPS2-1-fix OPS2_1 OPS2 1' }), pr({ title: 'OPS2: followup' })];
+  assert.deepEqual(ticketStats(prs, 'OPS').top.map(({ ticket, count }) => [ticket, count]), [['OPS-2', 1]]);
+  assert.deepEqual(ticketStats(prs, 'OPS2').top.map(({ ticket, count }) => [ticket, count]), [['OPS2-1', 1]]);
+});
+
 test('title words omit detected ticket tokens and no-ticket markers without deleting ordinary words', () => {
   const words = (title, prefix) => titleWords([pr({ title })], prefix).map((w) => w.word);
   assert.deepEqual(words('PRSD-NONE: landlord page', null), ['landlord', 'page']);
   assert.deepEqual(words('[SHIP7] [ship none] [NO-TICKET] Update the shipment route', 'SHIP'), ['route', 'shipment']);
+});
+
+test('title words remove only the selected ticket prefix and keep ticket suffix words', () => {
+  const prs = [pr({ title: 'OPS2-1-routing OPS3 dashboard' })];
+  const words = (prefix) => titleWords(prs, prefix).map(({ word }) => word);
+  assert.deepEqual(words('OPS'), ['dashboard', 'ops2', 'routing']);
+  assert.deepEqual(words('OPS2'), ['dashboard', 'ops3', 'routing']);
 });
 
 test('computeAll keeps same-basename repos separate in metadata and PR and file stats', async () => {
@@ -271,6 +307,17 @@ test('smallest remains measured when an unknown PR cannot reach the best charact
   assert.equal(s.smallest.number, small.number);
   assert.equal(s.smallest.chars, 2);
 });
+
+for (const [description, invalid] of [['fractional', 3.5], ['below the line-based lower bound', 2]]) {
+  test(`character extrema are unresolved when a measurement is ${description}`, async () => {
+    const measured = pr({ additions: 3, deletions: 2 });
+    const unknown = pr({ additions: 3, deletions: 2 });
+    const s = await computeAll({ 'org/repo': { prs: [measured, unknown] } }, {
+      name: 'Test', year: 2026, diffChars: async (_r, number) => number === measured.number ? 8 : invalid,
+    });
+    assert.deepEqual([s.smallest, s.biggest.tieUnresolved], [null, true]);
+  });
+}
 
 test('biggest reports the exact line leaders without a winner or chars when a measurement is missing', async () => {
   const unknown = pr({ number: 1, additions: 10 });
