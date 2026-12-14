@@ -5,9 +5,10 @@ export const MAX_REPOS = 5;
 export const MIN_YEAR = 2008;
 
 const REPO_FORMAT_ERROR = 'Enter a GitHub repository in owner/name form or as a GitHub URL.';
-const PROVIDER_PREFIX_RE = /^(?!https?:)[a-z][a-z0-9+.-]*:(?!\/\/)/i;
+const PROVIDER_PREFIX_RE = /^(?!https?:)[a-z][a-z0-9+.-]*:[a-z0-9._-]+(?:\/[a-z0-9._-]+)+$/i;
 const GITHUB_URL_RE = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/?#]+\/[^/?#]+)/i;
 const INVALID_URL_CHAR_RE = /[\s\\\u0000-\u001f\u007f]/;
+const GIT_SUFFIX_RE = /\.git$/i;
 
 export function normaliseRepoRef(input) {
   const text = typeof input === 'string' ? input.trim() : '';
@@ -19,8 +20,10 @@ export function normaliseRepoRef(input) {
   const url = text.match(GITHUB_URL_RE);
   if (url && INVALID_URL_CHAR_RE.test(text)) return { error: REPO_FORMAT_ERROR };
 
-  const ref = (url ? url[1] : text).replace(/\.git$/i, '');
-  if (!REPO_RE.test(ref) || /\/\.{1,2}$/.test(ref)) return { error: REPO_FORMAT_ERROR };
+  const ref = (url ? url[1] : text).replace(GIT_SUFFIX_RE, '');
+  if (!REPO_RE.test(ref) || /\/\.{1,2}$/.test(ref) || GIT_SUFFIX_RE.test(ref)) {
+    return { error: REPO_FORMAT_ERROR };
+  }
   return { ref };
 }
 

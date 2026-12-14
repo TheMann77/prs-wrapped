@@ -12,13 +12,38 @@ test('normaliseRepoRef accepts owner/name and GitHub URLs with suffixes', () => 
 });
 
 test('normaliseRepoRef removes a trailing .git', () => {
-  assert.deepEqual(normaliseRepoRef('github.com/a/b.git'), { ref: 'a/b' });
-  assert.deepEqual(normaliseRepoRef('a/B.GIT'), { ref: 'a/B' });
+  for (const [input, ref] of [['github.com/a/b.git', 'a/b'], ['a/B.GIT', 'a/B']]) {
+    const result = normaliseRepoRef(input);
+    assert.deepEqual(result, { ref });
+    assert.deepEqual(normaliseRepoRef(result.ref), result);
+  }
+});
+
+test('normaliseRepoRef rejects ambiguous repeated .git suffixes', () => {
+  const format = normaliseRepoRef('not a repo').error;
+  for (const input of ['a/b.git.git', 'https://github.com/a/b.GIT.git/pulls']) {
+    assert.deepEqual(normaliseRepoRef(input), { error: format }, input);
+  }
+});
+
+test('normaliseRepoRef uses generic guidance for URI schemes and malformed provider paths', () => {
+  const format = normaliseRepoRef('not a repo').error;
+  for (const input of [
+    'mailto:private@example.com',
+    'urn:example:private/project',
+    'file:/private/project',
+    'ftp://private.example/team/project',
+    'gitlab:group',
+    'gitlab:group//project',
+  ]) {
+    assert.deepEqual(normaliseRepoRef(input), { error: format }, input);
+  }
 });
 
 test('normaliseRepoRef gives different guidance for provider prefixes and invalid references', () => {
   const provider = normaliseRepoRef('gitlab:group/project').error;
   assert.match(provider, /provider.*not supported/i);
+  assert.equal(normaliseRepoRef('GitLab:group_name/subgroup/project.git').error, provider);
   assert.equal(normaliseRepoRef('bitbucket:team/project').error, provider);
 
   const format = normaliseRepoRef('not a repo').error;

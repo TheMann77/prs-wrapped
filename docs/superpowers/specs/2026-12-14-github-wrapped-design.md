@@ -106,6 +106,7 @@ The existing `slide`, `pause` and `still` QA params keep working alongside `w`.
       - Sections are `### Wrap name`, `### Repositories` and `### Year`.
       - Trim values. `_No response_` counts as empty.
       - Accept `https://github.com/owner/name(/...)` URLs as well as `owner/name`.
+      - Strip one trailing `.git` suffix (case-insensitive); reject repeated trailing `.git` suffixes.
       - Dedupe repos case-insensitively.
    3. **Validate.** Server-side, the same rules as the client:
       - The name regex.
@@ -208,8 +209,9 @@ The `GITHUB_TOKEN` limits are about 1,000 GraphQL points per hour and 1,000 REST
 - `compute.mjs` and the player never call a host API or build host URLs. Wrap JSON carries
   `meta.provider` (`"github"`), and the player picks the avatar and profile URL format from it.
 - Repo references in requests and IDs may later be prefixed (`gitlab:group/project`). A bare `owner/name`
-  means GitHub. The parser accepts only GitHub for now and rejects other prefixes with a "not supported
-  yet" message.
+  means GitHub. The parser reserves the "not supported yet" message for explicit provider prefixes with
+  a repo-like slash-separated path. Unrelated URI schemes and non-GitHub URLs get the generic format
+  error. Neither error echoes the input.
 - Out of scope now: implementing GitLab, including how to map its approvals and discussions onto
   "reviews".
 
