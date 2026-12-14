@@ -35,7 +35,7 @@ An animated, shareable year in review for pull requests across one or more publi
 
 The [GitHub Action](.github/workflows/wrap.yml) reads the issue, resolves and verifies each source's **current public identity** (canonical repository name, immutable GitHub ID, and default branch), and fetches only verified public data. It computes a scoped snapshot in `data/wraps/<id>.json` and commits the output to `main` when needed. The workflow revalidates the sources before requesting a branch-based GitHub Pages build, then comments on the issue. The static player reads the computed JSON, not the GitHub API for statistics.
 
-The publication check covers tracked wraps, not just the current request. If a previously published tracked wrap's source becomes nonpublic or its recorded identity or default branch changes, the gate can block new Pages publishes until a maintainer reviews and resolves the stale output or provenance. The gate cannot recall already-published data or cancel a build that was already requested. Raw cohort data is cached only by the local CLI under git-ignored `data/raw/`; it isn't part of the published wrap.
+The public provenance gate applies only to Pages builds the workflow requests or verifies. A direct push to the Pages source branch can trigger a separate build outside this gate. The check covers tracked wraps, not just the current request. A static wrap is exempt only if its tracked blob exactly matches the trusted blob registered for that path. If a previously published tracked wrap's source becomes nonpublic or its recorded identity or default branch changes, the gate can block the workflow from requesting or verifying a Pages build until a maintainer reviews and resolves the stale output or provenance. The gate cannot recall already-published data or cancel a build that was already requested. Raw cohort data is cached only by the local CLI under git-ignored `data/raw/`; it isn't part of the published wrap.
 
 ## Player controls
 
@@ -52,14 +52,14 @@ In the embedded example, **Pause preview** freezes both slide progress and the c
 Use Node.js 20+ and authenticate with `GITHUB_TOKEN` or the [GitHub CLI](https://cli.github.com/) (`gh auth login`) to fetch public data. The demo and tests need no GitHub credentials.
 
 ```sh
-npm run data -- --name PRS --repos communitiesuk/prsdb-webapp,communitiesuk/prsdb-infra --year 2026
+npm run data -- --name "PRS Local" --repos communitiesuk/prsdb-webapp,communitiesuk/prsdb-infra --year 2026
 npm test
 npm run serve
 ```
 
 Add `--refresh` after `--year 2026` to skip the local cohort cache and refetch. The CLI writes `data/wraps/<id>.json` without publishing; open `http://localhost:8080/?w=<id>` with the ID it prints. The hosted request queue limits do not apply to the CLI, but it still requires verified public sources and at least five human PRs, and remains subject to GitHub API limits.
 
-The PRS command above targets the original snapshot's ID. Use a different `--name` to try it without overwriting that tracked file, and don't replace the legacy snapshot with a fresh one.
+Using `--name "PRS"` with the same repositories and year targets the original snapshot's ID. Keep `--name "PRS Local"` or use another name to avoid overwriting that tracked file, and don't replace the legacy snapshot with a fresh one.
 
 To regenerate the deterministic, synthetic demo:
 
@@ -71,7 +71,7 @@ If `data/wraps/demo.json` changes, stage it and check its blob ID with `git ls-f
 
 ### Hosting and renames
 
-[`site.config.json`](site.config.json) contains `siteRepo` (the GitHub `owner/name`) and `siteUrl` (the corresponding `github.io` Pages URL, including its trailing slash). If you rename or move the site, update both values as applicable and update the links in this README. The Actions checkout must match `siteRepo` and use the same GitHub HTTPS repository for its fetch and push `origin`. Enable Issues and Actions, and set Pages to **Deploy from a branch**, `main` / `(root)`. The workflow declares the necessary contents, issues, and Pages write permissions.
+[`site.config.json`](site.config.json) contains `siteRepo` (the GitHub `owner/name`) and `siteUrl` (the corresponding `github.io` Pages URL, including its trailing slash). If you rename or move the site, update both values as applicable and update the links in this README. The Actions checkout must match `siteRepo` and use the same GitHub HTTPS repository for its fetch and push `origin`. Set the repository's default branch to `main`. Enable Issues and Actions, and set Pages to **Deploy from a branch**, `main` / `(root)`. The workflow declares the necessary contents, issues, and Pages write permissions.
 
 Keep the legacy route and `LEGACY_2026` ID (`prs-2026-04fe4d90`) in [`assets/app.js`](assets/app.js) and preserve the original snapshot at that ID. A new hostname or path does not by itself keep old URLs working; retain a redirect from the old URL if you control it.
 
