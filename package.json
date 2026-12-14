@@ -2,7 +2,7 @@
   "name": "prs-wrapped",
   "private": true,
   "type": "module",
-  "description": "Spotify Wrapped-style year in review for the PRSDB repositories",
+  "description": "Spotify Wrapped-style year in review for GitHub repositories",
   "scripts": {
     "data": "node scripts/build-data.mjs",
     "test": "node --test test/",
