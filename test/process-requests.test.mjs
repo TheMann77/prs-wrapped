@@ -1,0 +1,344 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { ApiError, DeferError, TooBigError } from '../scripts/providers/github.mjs';
+import { wrapId } from '../scripts/requests.mjs';
+
+const load = () => import('../scripts/process-requests.mjs');
+const config = { siteRepo: 'Owner/site', siteUrl: 'https://owner.github.io/site/' };
+const { fullName, ...identity } = { fullName: 'Owner/Repo', repositoryId: 'R_Original', defaultBranch: 'main' };
+const source = { fullName, ...identity };
+const repo = { ...source, public: true };
+const timestamp = '2026-12-14T11:00:00Z';
+const bot = { login: 'github-actions[bot]', id: 41898282, type: 'Bot' };
+const form = (name, refs = 'owner/repo') => `### Wrap name\n\n${name}\n\n### Repositories\n\n${refs}\n\n### Year\n\n2026`;
+const issue = (number, name, refs, author = number) => ({
+  number, title: 'RAW-TITLE', body: form(name, refs), created_at: timestamp, user: { login: `author-${author}`, id: author },
+});
+const idFor = (name) => wrapId(name, [fullName], 2026);
+const snapshot = (name, sources = [source]) => ({
+  id: idFor(name), stats: { meta: { name, year: 2026, repos: [fullName], generatedAt: timestamp, sources }, totals: { prs: 7 } },
+});
+const rev = (n) => n.toString(16).padStart(40, '0');
+const prs = Array.from({ length: 5 }, (_, i) => ({
+  number: i + 1, title: 'Public PR', url: `https://github.com/${fullName}/pull/${i + 1}`,
+  createdAt: '2026-03-01T10:00:00Z', mergedAt: '2026-03-01T11:00:00Z',
+  additions: 0, deletions: 0, changedFiles: 0, author: { login: 'contributor', isBot: false }, files: [], reviews: [],
+}));
+
+function fixture({ open = [], recent = open, wraps = [], comments = [], remaining = 1000,
+  resolveRepo = () => repo, count = () => 10, cohort = () => prs, initialBuild, afterPost, rejectPush } = {}) {
+  const events = [], messages = [];
+  let time = Date.parse(timestamp), current = 1, head = rev(current), build = initialBuild ?? { commit: head, status: 'built' };
+  const revisions = new Map([[head, new Map(wraps.map(({ id, stats }) => [id, stats]))]]);
+  const history = new Map(comments.map(([n, records]) => [n, [...records]]));
+  const json = (value) => structuredClone(value);
+  const site = {
+    async rest(path, { method = 'GET', body } = {}) {
+      assert.ok(path.startsWith(`/repos/${config.siteRepo}/`));
+      const { pathname, searchParams } = new URL(path.slice(`/repos/${config.siteRepo}`.length), 'https://api.github.com');
+      if (pathname === '/labels' && method === 'POST') return {};
+      if (pathname === '/issues') {
+        assert.equal(searchParams.get('labels'), 'wrap-request');
+        const page = Number(searchParams.get('page'));
+        const state = searchParams.get('state');
+        events.push(['page', state, page]);
+        return (state === 'open' ? open : recent).slice((page - 1) * 100, page * 100);
+      }
+      if (pathname === '/pages/builds/latest') {
+        if (typeof build === 'function') return build();
+        events.push(['build', build.commit, build.status]);
+        return build;
+      }
+      if (pathname === '/pages/builds' && method === 'POST') {
+        events.push(['publish', head]);
+        build = afterPost ? afterPost(head, events) : { commit: head, status: 'built' };
+        return { status: 'queued' };
+      }
+      const [, number, suffix] = /^\/issues\/(\d+)(\/.*)?$/.exec(pathname) ?? [];
+      const n = Number(number);
+      assert.ok(n > 0, 'unexpected request path');
+      if (suffix === '/comments' && method === 'GET') {
+        const start = (Number(searchParams.get('page')) - 1) * 100;
+        return (history.get(n) ?? []).slice(start, start + 100);
+      }
+      if (suffix === '/comments' && method === 'POST') {
+        const record = { body: body.body, user: bot };
+        history.set(n, [...(history.get(n) ?? []), record]);
+        messages.push([n, body.body]);
+        events.push(['comment', n]);
+      } else if (method === 'PATCH') {
+        events.push(['close', n, body.state_reason]);
+      } else if (method === 'POST' && suffix === '/labels') {
+        events.push(['label', n, body.labels[0]]);
+      } else if (method !== 'DELETE' || suffix !== '/labels/wrap-queued') {
+        assert.fail('unexpected issue operation');
+      }
+      return {};
+    },
+  };
+  const git = {
+    async refresh() { return head; },
+    async readWraps() { return [...revisions.get(head)].map(([id, stats]) => ({ id, stats: json(stats) })); },
+    async readWrapAt(revision, id) { return revisions.get(revision)?.get(id) ?? null; },
+    async store(id, stats, number) {
+      events.push(['store', id, number]);
+      if (rejectPush?.(current, revisions.get(head))) return false;
+      const files = new Map(revisions.get(head)).set(id, json(stats));
+      head = rev(++current);
+      revisions.set(head, files);
+      return true;
+    },
+    async clean() { events.push(['clean']); },
+  };
+  const provider = {
+    name: 'github',
+    async resolveRepo(_client, ref) { events.push(['resolve', ref]); return resolveRepo(ref, events); },
+    async countCohort(_client, repo, year) { events.push(['count', repo.fullName]); return count(repo, year); },
+    async fetchCohort() { events.push(['cohort']); return cohort(); },
+    async fetchVeterans() { return []; },
+  };
+  return {
+    events, messages, history, git, site, options: {
+      config, site, git, provider, makeClient: () => ({ graphql: async () => ({ rateLimit: { remaining } }) }),
+      now: () => time, sleep: async (ms) => { time += ms; }, log: (msg) => events.push(['log', msg]), runId: '100',
+    },
+  };
+}
+
+test('rejects invalid and private inputs without persisting or echoing them', async () => {
+  const { runRequests } = await load();
+  const f = fixture({ open: [issue(1, '<RAW-INPUT>'), issue(2, 'Private', 'owner/private-scope')],
+    resolveRepo: () => ({ ...repo, public: false }) });
+  await runRequests(f.options);
+  assert.deepEqual(f.events.filter(([op]) => op === 'resolve'), [['resolve', 'owner/private-scope']]);
+  assert.deepEqual(f.events.filter(([op]) => op === 'close'), [['close', 1, 'not_planned'], ['close', 2, 'not_planned']]);
+  assert.match(f.messages[1][1], /missing, inaccessible, or not public/i);
+  assert.doesNotMatch(JSON.stringify(f.messages), /RAW-INPUT|RAW-TITLE|private-scope/);
+  assert.deepEqual(await f.git.readWraps(), []);
+});
+
+test('paginates and counts only preceding requests before attempting any source lookup', async () => {
+  const { runRequests } = await load();
+  const capped = issue(4, 'Capped', undefined, 77);
+  const recent = [...Array.from({ length: 100 }, (_, i) => issue(i + 100, 'Other')),
+    ...[1, 2, 3].map((n) => issue(n, 'Earlier', undefined, 77)), capped];
+  const f = fixture({ open: [capped], recent });
+  await runRequests(f.options);
+  assert.ok(f.events.some((event) => JSON.stringify(event) === '["page","all",2]'));
+  assert.equal(f.events.some(([op]) => op === 'resolve'), false);
+  assert.match(f.messages[0][1], /limit of 3/i);
+});
+
+test('deduplicates aliases and builds rather than reuse legacy, mismatched, or demo snapshots', async () => {
+  const { runRequests } = await load();
+  const legacy = snapshot('Legacy');
+  delete legacy.stats.meta.sources;
+  const demo = snapshot('Demo');
+  demo.stats.meta.demo = true;
+  const f = fixture({ open: [issue(1, 'New', 'owner/old\nOWNER/REPO')], wraps: [
+    legacy, snapshot('Different ID', [{ ...source, repositoryId: 'R_Replacement' }]),
+    snapshot('Different branch', [{ ...source, defaultBranch: 'develop' }]), demo,
+  ] });
+  await runRequests(f.options);
+  assert.deepEqual(f.events.filter(([op]) => op === 'count'), [['count', fullName]]);
+  assert.equal(f.events.filter(([op]) => op === 'cohort').length, 1);
+  const result = await f.git.readWrapAt(rev(2), idFor('New'));
+  assert.deepEqual(result.meta.sources, [source]);
+  assert.deepEqual(result.meta.repos, [fullName]);
+  assert.equal(result.totals.prs, 5);
+  assert.deepEqual(await f.git.readWrapAt(rev(2), legacy.id), legacy.stats);
+});
+
+test('checks a sibling and an exact link for current identity before use', async () => {
+  const { runRequests } = await load();
+  for (const name of ['Exact', 'Sibling']) {
+    let lookups = 0;
+    const f = fixture({ open: [issue(1, name)], wraps: [snapshot('Exact')],
+      resolveRepo: () => ++lookups === 1 ? repo : { ...repo, repositoryId: 'R_Replacement' } });
+    await runRequests(f.options);
+    assert.equal(f.events.some(([op]) => ['store', 'publish', 'cohort'].includes(op)), false);
+    assert.match(f.messages[0][1], /missing, inaccessible, or not public/i);
+  }
+});
+
+test('records only one trusted marker per run, ignores forgery, and fails on the third distinct deferral', async () => {
+  const { runRequests } = await load();
+  const deferred = issue(1, 'First');
+  const forged = { user: { ...bot, id: 123 }, body: '<!-- wrap:queued:98 -->' };
+  const f = fixture({ open: [issue(2, 'Second'), deferred], remaining: 0, comments: [[1, [forged]]] });
+  for (const runId of ['100', '100', '101']) await runRequests({ ...f.options, runId });
+  assert.equal(f.events.some(([op]) => op === 'close'), false);
+  assert.equal(f.messages.filter(([, text]) => text.includes('retry automatically')).length, 1);
+  assert.equal(f.history.get(1).length, 3);
+  await runRequests({ ...f.options, runId: '102' });
+  assert.deepEqual(f.events.filter(([op]) => op === 'close'), [['close', 1, 'not_planned']]);
+  assert.equal(f.history.get(1).filter(({ body, user }) => user.id === bot.id && body.includes('<!-- wrap:queued:')).length, 3);
+  assert.match(f.messages.find(([number]) => number === 2)?.[1] ?? '', /retry automatically/i);
+  assert.equal(f.events.some(([op]) => ['store', 'publish', 'cohort'].includes(op)), false);
+});
+
+test('batches a sibling copy and exact reuse, waiting for the matching build before closing', async () => {
+  const { runRequests } = await load();
+  const original = snapshot('Original');
+  const f = fixture({ open: [issue(2, 'New'), issue(1, 'Original')], wraps: [original],
+    afterPost: (head, events) => {
+      const builds = [{ commit: rev(1), status: 'built' }, { commit: head, status: 'building' }, { commit: head, status: 'built' }];
+      return () => {
+        const build = builds.shift();
+        events.push(['build', build.commit, build.status]);
+        return build;
+      };
+    } });
+  await runRequests(f.options);
+  assert.deepEqual(f.events.filter(([op]) => op === 'publish'), [['publish', rev(2)]]);
+  assert.deepEqual(await f.git.readWrapAt(rev(2), idFor('New')), {
+    ...original.stats, meta: { ...original.stats.meta, name: 'New' },
+  });
+  assert.deepEqual(await f.git.readWrapAt(rev(2), original.id), original.stats);
+  assert.equal(f.events.some(([op]) => op === 'cohort'), false);
+  const built = f.events.findIndex(([op, revision, status]) => op === 'build' && revision === rev(2) && status === 'built');
+  assert.ok(built >= 0);
+  assert.deepEqual(f.events.slice(built).filter(([op]) => op === 'close'), [
+    ['close', 1, 'completed'], ['close', 2, 'completed'],
+  ]);
+  assert.equal(f.messages.some(([, body]) => /delayed/i.test(body)), false);
+});
+
+test('does not describe unbuilt output as published, even when an older wrap is already served', async () => {
+  const { runRequests } = await load();
+  const f = fixture({ open: [issue(1, 'Original'), issue(2, 'New')], wraps: [snapshot('Original')],
+    afterPost: (head) => ({ commit: head, status: 'errored' }) });
+  await runRequests(f.options);
+  assert.match(f.messages[0][1], /your wrap is ready/i);
+  assert.match(f.messages[1][1], /publishing is delayed/i);
+  assert.doesNotMatch(f.messages[1][1], /your wrap is ready/i);
+  assert.deepEqual(f.events.filter(([op]) => op === 'close'), [['close', 1, 'completed'], ['close', 2, 'completed']]);
+});
+
+test('heals an errored revision and waits for its replacement without posting twice', async () => {
+  const { runRequests } = await load();
+  const errored = { commit: rev(1), status: 'errored', url: 'https://api.github.com/build/1' };
+  const f = fixture({ open: [issue(1, 'Existing')], wraps: [snapshot('Existing')], initialBuild: errored,
+    afterPost: (head, events) => {
+      const builds = [errored, errored, { commit: head, status: 'built', url: 'https://api.github.com/build/2' }];
+      return () => {
+        const build = builds.shift();
+        events.push(['build', build.commit, build.status]);
+        return build;
+      };
+    } });
+  await runRequests(f.options);
+  assert.deepEqual(f.events.filter(([op]) => op === 'publish'), [['publish', rev(1)]]);
+  assert.match(f.messages[0][1], /your wrap is ready/i);
+});
+
+test('does not start a duplicate build for an already-running main revision', async () => {
+  const { runRequests } = await load();
+  const f = fixture({ open: [issue(1, 'Existing')], wraps: [snapshot('Existing')],
+    initialBuild: () => ({ commit: rev(1), status: 'building' }) });
+  await runRequests(f.options);
+  assert.equal(f.events.some(([op]) => op === 'publish'), false);
+  assert.match(f.messages[0][1], /publishing is delayed/i);
+});
+
+test('a concurrent push cannot overwrite a different identity at the output path', async () => {
+  const { runRequests } = await load();
+  const replacement = snapshot('New', [{ ...source, repositoryId: 'R_Replacement' }]);
+  const f = fixture({ open: [issue(1, 'New')], rejectPush: (_revision, files) => {
+    files.set(replacement.id, replacement.stats);
+    return true;
+  } });
+  await runRequests(f.options);
+  assert.equal(f.events.filter(([op]) => op === 'store').length, 1);
+  assert.deepEqual(await f.git.readWrapAt(rev(1), replacement.id), replacement.stats);
+  assert.deepEqual(f.events.filter(([op]) => op === 'close'), [['close', 1, 'not_planned']]);
+});
+
+test('stops trying to push after three attempts and leaves unrelated wraps in place', async () => {
+  const { runRequests } = await load();
+  const existing = snapshot('Original');
+  const f = fixture({ open: [issue(1, 'New')], wraps: [existing], rejectPush: () => true });
+  await runRequests(f.options);
+  assert.deepEqual(f.events.filter(([op]) => op === 'store'), Array(3).fill(['store', idFor('New'), 1]));
+  assert.deepEqual(await f.git.readWraps(), [existing]);
+  assert.match(f.messages[0][1], /https:\/\/github\.com\/Owner\/site\/actions\/runs\/100/);
+});
+
+test('checkout writes and cleans only the requested tracked output and never force-pushes', async (t) => {
+  const { createWrapCheckout } = await load();
+  const cwd = resolve(`processor-test-${randomUUID()}`);
+  mkdirSync(cwd);
+  t.after(() => rmSync(cwd, { force: true, recursive: true }));
+  const localGit = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  localGit('init', '-q', '-b', 'main');
+  localGit('config', 'user.name', 'Fixture');
+  localGit('config', 'user.email', 'fixture@example.com');
+  const ignored = `${idFor('Ignored')}.json`;
+  writeFileSync(join(cwd, '.gitignore'), `data/wraps/${ignored}\n`);
+  localGit('add', '--', '.gitignore');
+  localGit('commit', '-qm', 'Fixture');
+  const base = localGit('rev-parse', 'HEAD').trim();
+  const output = snapshot('Output');
+  const path = `data/wraps/${output.id}.json`;
+  const pushes = [];
+  let rejectCommit = true;
+  const git = createWrapCheckout(cwd, (...args) => {
+    if (args[0] === 'fetch') return localGit('fetch', '--no-tags', '.', 'refs/heads/main');
+    if (args[0] === 'push') { pushes.push(args); return ''; }
+    if (args.includes('commit') && rejectCommit) throw new Error('Rejected fixture commit');
+    return localGit(...args);
+  });
+  assert.equal(git.refresh(), base);
+  assert.throws(() => git.store(output.id, output.stats, 7), /Rejected fixture commit/);
+  git.clean();
+  assert.equal(localGit('status', '--porcelain'), '');
+  mkdirSync(join(cwd, 'data', 'wraps'), { recursive: true });
+  writeFileSync(join(cwd, 'data', 'wraps', ignored), '{}');
+  assert.deepEqual(git.readWraps(), []);
+  rejectCommit = false;
+  assert.equal(git.store(output.id, output.stats, 7), true);
+  assert.deepEqual(pushes, [['push', 'origin', 'HEAD:refs/heads/main']]);
+  assert.equal(localGit('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').trim(), path);
+  assert.deepEqual(git.readWrapAt(localGit('rev-parse', 'HEAD').trim(), output.id), output.stats);
+  assert.equal(localGit('status', '--porcelain'), '');
+});
+
+test('keeps hard bounds separate from rate deferral and safely handles Pages permissions', async () => {
+  const { runRequests } = await load();
+  const f = fixture({ open: [issue(1, 'Too Big')], count: () => { throw new TooBigError('RAW-ERROR'); } });
+  await runRequests(f.options);
+  assert.match(f.messages[0][1], /too big to wrap/i);
+  assert.doesNotMatch(JSON.stringify(f.messages), /RAW-ERROR|queued/i);
+  const deferred = fixture({ open: [issue(1, 'Deferred')], count: () => { throw new DeferError('RAW-ERROR'); } });
+  await runRequests(deferred.options);
+  assert.match(deferred.messages[0][1], /retry automatically/i);
+  const blocked = fixture({ open: [issue(1, 'Existing')], wraps: [snapshot('Existing')], initialBuild: () => {
+    throw new ApiError(403, 'RAW-ERROR');
+  } });
+  await runRequests(blocked.options);
+  assert.ok(blocked.events.some(([op, msg]) => op === 'log' && /Pages.*permission/i.test(msg)));
+  assert.match(blocked.messages[0][1], /publishing is delayed/i);
+  assert.doesNotMatch(JSON.stringify(blocked.events), /RAW-ERROR/);
+});
+
+test('reserves GraphQL headroom for veteran verification as well as the preflight buffer', async () => {
+  const { runRequests } = await load();
+  // 400 PRs and one repo: estimate 48, base buffer 100, up to 150 veteran verifications.
+  const f = fixture({ open: [issue(1, 'Deferred')], remaining: 297, count: () => 400 });
+  await runRequests(f.options);
+  assert.match(f.messages[0][1], /retry automatically/i);
+  assert.equal(f.events.some(([op]) => ['cohort', 'store', 'publish'].includes(op)), false);
+});
+
+test('entrypoint denies a developer checkout without contacting git or exposing configuration', () => {
+  const result = spawnSync(process.execPath, ['scripts\\process-requests.mjs'], {
+    env: { ...process.env, GITHUB_ACTIONS: 'false', GITHUB_TOKEN: 'RAW-CREDENTIAL' }, encoding: 'utf8',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /trusted GitHub Actions checkout/i);
+  assert.doesNotMatch(result.stderr, /RAW-CREDENTIAL/);
+});
