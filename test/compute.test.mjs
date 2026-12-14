@@ -201,6 +201,25 @@ test('ticket detection prefers an explicit separator after a digit-bearing prefi
   assert.equal(detectTicketPrefix(prs), 'OPS2');
 });
 
+const digitPrefixPrs = () => [
+  ...Array.from({ length: 5 }, () => pr({ title: 'OPS2-1-routing' })),
+  pr({ title: '[ops26] dashboard' }),
+];
+
+test('ticket stats use the detected digit-bearing prefix for compact tickets', () => {
+  const prs = digitPrefixPrs();
+  const s = ticketStats(prs, detectTicketPrefix(prs));
+  assert.deepEqual(s.top.map(({ ticket, count }) => [ticket, count]), [['OPS2-1', 5], ['OPS2-6', 1]]);
+});
+
+test('title words omit compact tickets with the detected digit-bearing prefix', () => {
+  const prs = digitPrefixPrs();
+  assert.deepEqual(titleWords(prs, detectTicketPrefix(prs)), [
+    { word: 'routing', count: 5 },
+    { word: 'dashboard', count: 1 },
+  ]);
+});
+
 test('ticket stats keep canonical PR refs and match only the selected prefix', () => {
   const a = pr({ title: '[SHIP_7] SHIP7 and SHIP-27', repo: 'org/api' });
   const b = pr({ title: 'ship 7', repo: 'other/api' });
@@ -287,13 +306,13 @@ test('a single author can have PR and timing records without fictional review ac
 });
 
 test('smallest is unknown when an unmeasured PR could win or tie the measured best', async () => {
-  for (const additions of [1, 4]) {
+  for (const [additions, deletions] of [[1, 0], [2, 2]]) {
     const winner = pr({ additions: 2 });
-    const unknown = pr({ additions });
+    const unknown = pr({ additions, deletions });
     const s = await computeAll({ 'org/repo': { prs: [winner, unknown] } }, {
       name: 'Test', year: 2026, diffChars: async (_r, number) => number === winner.number ? 2 : null,
     });
-    assert.equal(s.smallest, null, `unknown lower bound ${Math.ceil(additions / 2)}`);
+    assert.equal(s.smallest, null, `unmeasured PR with ${additions} additions and ${deletions} deletions`);
   }
 });
 
@@ -308,10 +327,32 @@ test('smallest remains measured when an unknown PR cannot reach the best charact
   assert.equal(s.smallest.chars, 2);
 });
 
-for (const [description, invalid] of [['fractional', 3.5], ['below the line-based lower bound', 2]]) {
+test('smallest can skip an unbalanced PR without missing a tie from a larger balanced PR', async () => {
+  const small = pr();
+  const unbalanced = pr({ additions: 3 });
+  const balanced = pr({ additions: 2, deletions: 2 });
+  const fetched = [];
+  const s = await computeAll({ 'org/repo': { prs: [small, unbalanced, balanced] } }, {
+    name: 'Test',
+    year: 2026,
+    diffChars: async (_r, number) => {
+      fetched.push(number);
+      return number === unbalanced.number ? null : 2;
+    },
+  });
+  assert.equal(s.smallest?.number, small.number);
+  assert.deepEqual(s.smallest.jointWith.map(({ number }) => number), [balanced.number]);
+  assert.ok(!fetched.includes(unbalanced.number));
+});
+
+for (const [description, invalid] of [
+  ['fractional', 4.5],
+  ['below the paired-line lower bound', 2],
+  ['below the unbalanced line lower bound', 3],
+]) {
   test(`character extrema are unresolved when a measurement is ${description}`, async () => {
     const measured = pr({ additions: 3, deletions: 2 });
-    const unknown = pr({ additions: 3, deletions: 2 });
+    const unknown = pr({ additions: 1, deletions: 4 });
     const s = await computeAll({ 'org/repo': { prs: [measured, unknown] } }, {
       name: 'Test', year: 2026, diffChars: async (_r, number) => number === measured.number ? 8 : invalid,
     });

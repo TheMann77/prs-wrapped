@@ -12,6 +12,12 @@ export const STOP_WORDS = new Set(`a an and are as at be but by for from has hav
 // Try the explicit separator first: OPS2-1 is not a compact OPS-2.
 const TICKET_RE = /\b(?:([a-z][a-z0-9]{1,9})[-_ ]|([a-z][a-z0-9]{1,9}?))(\d{1,6})\b/gi;
 const ticketPrefix = (explicit, compact) => (explicit ?? compact).toUpperCase();
+const selectedTicketId = (selected, explicit, compact, id) => {
+  if (explicit) return explicit.toUpperCase() === selected ? id : null;
+  const token = (compact + id).toUpperCase();
+  const suffix = token.slice(selected.length);
+  return token.startsWith(selected) && /^\d{1,6}$/.test(suffix) ? suffix : null;
+};
 const NOT_TICKETS = new Set('HTTP HTTPS UTF ISO SHA PR CVE ES TLS SSL IPV OAUTH MD H V JDK JAVA NODE PY PYTHON GO RFC RELEASE SPRINT PHASE VERSION STEP PART ISSUE'.split(' '));
 const COMMON_WORDS = new Set([...STOP_WORDS].filter((word) => word !== 'pdjb' && word !== 'prsd'));
 const notTicket = (prefix) => {
@@ -152,15 +158,16 @@ export function charChange(diff) {
   return total;
 }
 
-const minChars = (pr) => Math.ceil(lines(pr) / 2);
+const minChars = (pr) => Math.max(pr.additions, pr.deletions);
 const hasMeasuredChars = (chars, pr) => Number.isInteger(chars) && chars >= minChars(pr);
 
 /**
- * The PR(s) with the fewest characters changed. Each changed line costs at least one character (a -/+ pair at least one
- * between them), so a PR of L lines changes at least ceil(L/2) characters: we only fetch diffs that could still win.
+ * The PR(s) with the fewest characters changed. Each -/+ pair or unpaired line costs at least one character,
+ * so a PR changes at least max(additions, deletions) characters: we only fetch diffs that could still win.
  */
 export async function smallestByChars(prs, diffChars) {
-  const pool = prs.filter((p) => lines(p) > 0).sort((a, b) => lines(a) - lines(b) || byCreated(a, b));
+  const byFewestLines = (a, b) => lines(a) - lines(b) || byCreated(a, b);
+  const pool = prs.filter((p) => lines(p) > 0).sort((a, b) => minChars(a) - minChars(b) || byFewestLines(a, b));
   let best = Infinity;
   let winners = [];
   for (const pr of pool) {
@@ -173,6 +180,7 @@ export async function smallestByChars(prs, diffChars) {
       winners = [pr];
     } else if (chars === best) winners.push(pr);
   }
+  winners.sort(byFewestLines);
   return winners.length ? { pr: winners[0], chars: best, joint: winners.slice(1) } : { pr: null };
 }
 
@@ -258,9 +266,10 @@ export function ticketStats(prs, prefix) {
   const tickets = new Map();
   let prsWithTicket = 0;
   for (const pr of prs) {
-    const ids = new Set([...pr.title.matchAll(TICKET_RE)].flatMap(([, explicit, compact, id]) =>
-      ticketPrefix(explicit, compact) === selected ? [`${prefix}-${id}`] : [],
-    ));
+    const ids = new Set([...pr.title.matchAll(TICKET_RE)].flatMap(([, explicit, compact, id]) => {
+      const number = selectedTicketId(selected, explicit, compact, id);
+      return number === null ? [] : [`${prefix}-${number}`];
+    }));
     if (ids.size) prsWithTicket++;
     for (const id of ids) {
       if (!tickets.has(id)) tickets.set(id, []);
@@ -286,8 +295,8 @@ export function titleWords(prs, prefix, n = 40) {
   const tokenised = prs.map((pr) => {
     let title = pr.title.replace(/\b(?:[a-z][a-z0-9]{1,9}[-_]none|no[-_ ]+ticket)\b/gi, ' ');
     if (noneRe) {
-      title = title.replace(noneRe, ' ').replace(TICKET_RE, (token, explicit, compact) =>
-        ticketPrefix(explicit, compact) === selected ? ' ' : token,
+      title = title.replace(noneRe, ' ').replace(TICKET_RE, (token, explicit, compact, id) =>
+        selectedTicketId(selected, explicit, compact, id) === null ? token : ' ',
       );
     }
     return title.toLowerCase()
