@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normaliseRepoRef, validateRequest } from '../assets/shared/validate.js';
+import { shortRepoLabels } from '../assets/shared/labels.js';
 
 const NOW = new Date('2026-01-01T00:00:00Z');
 const valid = { name: 'Team', repos: ['a/b'], year: 2026 };
@@ -126,4 +127,48 @@ test('validateRequest reports all field errors without echoing submitted data', 
   for (const input of [name, repo, 'gitlab', 'private/project', year]) {
     assert.ok(!result.errors.join('\n').includes(input));
   }
+});
+
+test('shortRepoLabels strips the PRS prefix and keeps canonical keys in input order', () => {
+  const repos = ['communitiesuk/prsdb-webapp', 'communitiesuk/prsdb-infra'];
+  const labels = shortRepoLabels(repos);
+  assert.ok(labels instanceof Map);
+  assert.deepEqual([...labels], [
+    ['communitiesuk/prsdb-webapp', 'webapp'],
+    ['communitiesuk/prsdb-infra', 'infra'],
+  ]);
+});
+
+test('shortRepoLabels uses basenames for three distinct repos without a shared prefix', () => {
+  assert.deepEqual([...shortRepoLabels(['acme/web', 'acme/api', 'acme/infra']).values()], [
+    'web', 'api', 'infra',
+  ]);
+});
+
+test('shortRepoLabels keeps every full name if basenames collide ignoring case', () => {
+  const repos = ['Alice/team-API', 'bob/team-api', 'carol/team-web'];
+  assert.deepEqual([...shortRepoLabels(repos)], repos.map((repo) => [repo, repo]));
+});
+
+test('shortRepoLabels does not strip an entire shorter basename', () => {
+  assert.deepEqual([...shortRepoLabels(['x/prsdb', 'x/prsdb-infra']).values()], ['prsdb', 'prsdb-infra']);
+  assert.deepEqual([...shortRepoLabels(['x/my-app', 'x/my-app-api']).values()], ['app', 'app-api']);
+});
+
+test('shortRepoLabels strips the longest shared prefix on hyphen boundaries', () => {
+  assert.deepEqual([...shortRepoLabels(['x/my-app-web', 'x/my-app-webhook-v2']).values()], [
+    'web', 'webhook-v2',
+  ]);
+});
+
+test('shortRepoLabels keeps an untrimmed basename for a single repo', () => {
+  assert.deepEqual(shortRepoLabels(['Solo/thing-one']), new Map([['Solo/thing-one', 'thing-one']]));
+});
+
+test('shortRepoLabels returns an empty Map for an empty list', () => {
+  assert.deepEqual(shortRepoLabels([]), new Map());
+});
+
+test('shortRepoLabels does not strip a trailing hyphen if that would leave an empty label', () => {
+  assert.deepEqual([...shortRepoLabels(['x/my-app-', 'x/my-app-api']).values()], ['app-', 'app-api']);
 });
