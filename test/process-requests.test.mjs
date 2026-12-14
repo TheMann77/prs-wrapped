@@ -62,7 +62,10 @@ function fixture({ open = [], recent = open, wraps = [], comments = [], remainin
         build = afterPost ? afterPost(head, events) : { commit: head, status: 'built' };
         return { status: 'queued' };
       }
-      if (pathname === '/pages/builds') return buildHistory ?? [{ commit: rev(1), status: 'built' }];
+      if (pathname === '/pages/builds') {
+        events.push(['history']);
+        return buildHistory ?? [{ commit: rev(1), status: 'built' }];
+      }
       const [, number, suffix] = /^\/issues\/(\d+)(\/.*)?$/.exec(pathname) ?? [];
       const n = Number(number);
       assert.ok(n > 0, 'unexpected request path');
@@ -90,9 +93,8 @@ function fixture({ open = [], recent = open, wraps = [], comments = [], remainin
     async refresh() { return head; },
     async readWraps() { return [...revisions.get(head)].map(([id, stats]) => ({ id, stats: json(stats) })); },
     async readWrapAt(revision, id) { return revisions.get(revision)?.get(id) ?? null; },
-    async unpublishedWraps(target, deployed) {
-      return [...revisions.get(target)].filter(([id, stats]) => JSON.stringify(revisions.get(deployed)?.get(id)) !== JSON.stringify(stats))
-        .map(([id, stats]) => ({ id, stats: json(stats) }));
+    async publicationWraps(target) {
+      return [...revisions.get(target)].map(([id, stats]) => ({ id, stats: json(stats) }));
     },
     async store(id, stats, number, beforePush) {
       await beforePush?.();
@@ -108,7 +110,7 @@ function fixture({ open = [], recent = open, wraps = [], comments = [], remainin
   };
   const provider = {
     name: 'github',
-    async resolveRepo(_client, ref) { events.push(['resolve', ref]); return resolveRepo(ref, events); },
+    async resolveRepo(client, ref) { events.push(['resolve', ref]); return resolveRepo(ref, events, client); },
     async countCohort(_client, repo, year) { events.push(['count', repo.fullName]); return count(repo, year); },
     async fetchCohort() { events.push(['cohort']); return cohort(); },
     async fetchVeterans() { return []; },
@@ -145,16 +147,9 @@ test('paginates and counts only preceding requests before attempting any source 
   assert.match(f.messages[0][1], /limit of 3/i);
 });
 
-test('deduplicates aliases and builds rather than reuse legacy, mismatched, or demo snapshots', async () => {
+test('deduplicates aliases before building a canonical snapshot', async () => {
   const { runRequests } = await load();
-  const legacy = snapshot('Legacy');
-  delete legacy.stats.meta.sources;
-  const demo = snapshot('Demo');
-  demo.stats.meta.demo = true;
-  const f = fixture({ open: [issue(1, 'New', 'owner/old\nOWNER/REPO')], wraps: [
-    legacy, snapshot('Different ID', [{ ...source, repositoryId: 'R_Replacement' }]),
-    snapshot('Different branch', [{ ...source, defaultBranch: 'develop' }]), demo,
-  ] });
+  const f = fixture({ open: [issue(1, 'New', 'owner/old\nOWNER/REPO')] });
   await runRequests(f.options);
   assert.deepEqual(f.events.filter(([op]) => op === 'count'), [['count', fullName]]);
   assert.equal(f.events.filter(([op]) => op === 'cohort').length, 1);
@@ -162,7 +157,24 @@ test('deduplicates aliases and builds rather than reuse legacy, mismatched, or d
   assert.deepEqual(result.meta.sources, [source]);
   assert.deepEqual(result.meta.repos, [fullName]);
   assert.equal(result.totals.prs, 5);
-  assert.deepEqual(await f.git.readWrapAt(rev(2), legacy.id), legacy.stats);
+});
+
+test('one publication check deduplicates sources and blocks unverifiable non-exempt snapshots', async () => {
+  const { runRequests } = await load();
+  const good = [snapshot('One'), snapshot('Two')];
+  const f = fixture({ wraps: good });
+  await runRequests(f.options);
+  assert.deepEqual(f.events.filter(([op]) => op === 'resolve'), [['resolve', fullName]]);
+  const legacy = snapshot('Legacy');
+  delete legacy.stats.meta.sources;
+  const demo = snapshot('Demo');
+  demo.stats.meta.demo = true;
+  for (const candidate of [legacy, demo, snapshot('Different ID', [{ ...source, repositoryId: 'R_Replacement' }]),
+    snapshot('Different branch', [{ ...source, defaultBranch: 'develop' }])]) {
+    const unsafe = fixture({ wraps: [...good, candidate] });
+    assert.deepEqual(await runRequests(unsafe.options), { publicationHalted: true });
+    assert.equal(unsafe.events.some(([op]) => op === 'publish'), false);
+  }
 });
 
 test('checks a sibling and an exact link for current identity before use', async () => {
@@ -170,7 +182,7 @@ test('checks a sibling and an exact link for current identity before use', async
   for (const name of ['Exact', 'Sibling']) {
     let lookups = 0;
     const f = fixture({ open: [issue(1, name)], wraps: [snapshot('Exact')],
-      resolveRepo: () => ++lookups === 1 ? repo : { ...repo, repositoryId: 'R_Replacement' } });
+      resolveRepo: (_ref, _events, client) => !client.graphql || ++lookups === 1 ? repo : { ...repo, repositoryId: 'R_Replacement' } });
     await runRequests(f.options);
     assert.equal(f.events.some(([op]) => ['store', 'publish', 'cohort'].includes(op)), false);
     assert.match(f.messages[0][1], /missing, inaccessible, or not public/i);
@@ -198,9 +210,10 @@ test('batches a sibling copy and exact reuse, waiting for the matching build bef
   const original = snapshot('Original');
   const f = fixture({ open: [issue(2, 'New'), issue(1, 'Original')], wraps: [original],
     afterPost: (head, events) => {
-      const builds = [{ commit: rev(1), status: 'built' }, { commit: head, status: 'building' }, { commit: head, status: 'built' }];
+      const last = { commit: head, status: 'built' };
+      const builds = [{ commit: rev(1), status: 'built' }, { commit: head, status: 'building' }];
       return () => {
-        const build = builds.shift();
+        const build = builds.shift() ?? last;
         events.push(['build', build.commit, build.status]);
         return build;
       };
@@ -236,9 +249,10 @@ test('heals an errored revision and waits for its replacement without posting tw
   const errored = { commit: rev(1), status: 'errored', url: 'https://api.github.com/build/1' };
   const f = fixture({ open: [issue(1, 'Existing')], wraps: [snapshot('Existing')], initialBuild: errored,
     afterPost: (head, events) => {
-      const builds = [errored, errored, { commit: head, status: 'built', url: 'https://api.github.com/build/2' }];
+      const last = { commit: head, status: 'built', url: 'https://api.github.com/build/2' };
+      const builds = [errored, errored];
       return () => {
-        const build = builds.shift();
+        const build = builds.shift() ?? last;
         events.push(['build', build.commit, build.status]);
         return build;
       };
@@ -272,7 +286,7 @@ test('rechecks after staging and before the push, not only before writing', asyn
   for (const [failAt, attempted] of [[3, 0], [5, 1]]) {
     let lookups = 0;
     const f = fixture({ open: [issue(1, 'New')], wraps: [snapshot('Original')], rejectPush: () => true,
-      resolveRepo: () => ++lookups < failAt ? repo : { ...repo, public: false } });
+      resolveRepo: (_ref, _events, client) => !client.graphql || ++lookups < failAt ? repo : { ...repo, public: false } });
     await runRequests(f.options);
     assert.equal(f.events.filter(([op]) => op === 'store').length, attempted);
     assert.equal(f.events.some(([op]) => op === 'publish'), false);
@@ -288,6 +302,18 @@ test('halts readiness when an unpublished snapshot loses verification during the
   assert.deepEqual(f.events.filter(([op]) => op === 'publish'), [['publish', rev(2)]]);
   assert.ok(f.events.some(([op, msg]) => op === 'log' && /publication halted/i.test(msg)));
   assert.doesNotMatch(JSON.stringify(f.messages), /your wrap is ready/i);
+});
+
+test('a later run still rejects the snapshot when an already-started Pages build finished', async () => {
+  const { runRequests } = await load();
+  const f = fixture({ open: [issue(1, 'New')], wraps: [snapshot('Original')],
+    resolveRepo: (_ref, events) => events.some(([op]) => op === 'publish') ? { ...repo, public: false } : repo });
+  assert.deepEqual(await runRequests(f.options), { publicationHalted: true });
+  const secondRun = f.events.length;
+  assert.deepEqual(await runRequests({ ...f.options, runId: '101' }), { publicationHalted: true });
+  assert.ok(f.events.slice(secondRun).some(([op, msg]) => op === 'log' && /publication halted/i.test(msg)));
+  assert.deepEqual(f.events.filter(([op]) => op === 'publish'), [['publish', rev(2)]]);
+  assert.equal(f.messages.length, 0);
 });
 
 test('batch verification includes unpublished snapshots outside the ready queue', async () => {
@@ -307,6 +333,25 @@ test('a newer successful deployment with no snapshot supersedes older positive e
   await runRequests(f.options);
   assert.doesNotMatch(JSON.stringify(f.messages), /your wrap is ready/i);
   assert.match(f.messages[0][1], /publishing is delayed/i);
+});
+
+test('refreshes successful history when a queued build hides a newer successful deployment', async () => {
+  const { runRequests } = await load();
+  const queued = { commit: rev(4), status: 'queued' };
+  const f = fixture({ open: [issue(1, 'New')], wraps: [snapshot('Original')],
+    afterPost: (head) => {
+      let first = true;
+      return () => {
+        if (!first) return queued;
+        first = false;
+        return { commit: head, status: 'built' };
+      };
+    },
+    buildHistory: [queued, { commit: rev(3), status: 'built' }, { commit: rev(2), status: 'built' }],
+  });
+  await runRequests(f.options);
+  assert.match(f.messages[0]?.[1] ?? '', /publishing is delayed/i);
+  assert.ok(f.events.some(([op]) => op === 'history'));
 });
 
 test('startup retains the last deployed snapshot while a newer build is pending', async () => {
@@ -392,8 +437,8 @@ test('checkout writes and cleans only the requested tracked output and never for
   assert.equal(localGit('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').trim(), path);
   const committed = localGit('rev-parse', 'HEAD').trim();
   assert.deepEqual(git.readWrapAt(committed, output.id), output.stats);
-  assert.deepEqual(git.unpublishedWraps(committed, base), [output]);
-  assert.deepEqual(git.unpublishedWraps(committed, committed), []);
+  assert.deepEqual(git.publicationWraps(base), []);
+  assert.deepEqual(git.publicationWraps(committed), [output]);
   assert.equal(localGit('status', '--porcelain'), '');
 
   const migrated = 'prs-2026-04fe4d90.json';
@@ -402,13 +447,11 @@ test('checkout writes and cleans only the requested tracked output and never for
   writeFileSync(migratedPath, readFileSync(migratedUrl));
   localGit('add', '--', migratedPath);
   localGit('commit', '-qm', 'Migrated fixture');
-  assert.deepEqual(git.unpublishedWraps(localGit('rev-parse', 'HEAD').trim(), committed), []);
+  assert.deepEqual(git.publicationWraps(localGit('rev-parse', 'HEAD').trim()), [output]);
   writeFileSync(migratedPath, '{}');
   localGit('add', '--', migratedPath);
   localGit('commit', '-qm', 'Modified migration fixture');
-  assert.deepEqual(git.unpublishedWraps(localGit('rev-parse', 'HEAD').trim(), committed), [
-    { id: migrated.slice(0, -5), stats: {} },
-  ]);
+  assert.deepEqual(git.publicationWraps(localGit('rev-parse', 'HEAD').trim()), [output, { id: migrated.slice(0, -5), stats: {} }]);
 });
 
 test('keeps hard bounds separate from rate deferral and safely handles Pages permissions', async () => {
@@ -420,7 +463,7 @@ test('keeps hard bounds separate from rate deferral and safely handles Pages per
   const deferred = fixture({ open: [issue(1, 'Deferred')], count: () => { throw new DeferError('RAW-ERROR'); } });
   await runRequests(deferred.options);
   assert.match(deferred.messages[0][1], /retry automatically/i);
-  const blocked = fixture({ open: [issue(1, 'Existing')], wraps: [snapshot('Existing')], initialBuild: () => {
+  const blocked = fixture({ open: [issue(1, 'Existing')], wraps: [snapshot('Existing')], buildHistory: [], initialBuild: () => {
     throw new ApiError(403, 'RAW-ERROR');
   } });
   await runRequests(blocked.options);

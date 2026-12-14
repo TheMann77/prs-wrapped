@@ -23,9 +23,8 @@ const PUBLIC_ERROR = 'A repository is missing, inaccessible, or not public with 
 const RUN_ID = /^[1-9][0-9]{0,19}$/;
 const WRAP_ID = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?-[0-9]{4}-[a-f0-9]{8}$/;
 const REVISION = /^[a-f0-9]{40}$/;
-// The migrated snapshot predates provenance. Trust this exact checked-in blob, not a filename or a demo flag.
-const MIGRATED_WRAP = 'data/wraps/prs-2026-04fe4d90.json';
-const MIGRATED_BLOB = '1c7fbb88d5528b43483692cccdaaeb641b4a36f6';
+// The migration predates provenance. Register future synthetic artifacts by exact blob too, never by a demo flag.
+const STATIC_WRAP_BLOBS = new Map([['data/wraps/prs-2026-04fe4d90.json', '1c7fbb88d5528b43483692cccdaaeb641b4a36f6']]);
 const positiveInt = (n) => Number.isSafeInteger(n) && n > 0;
 const statusIs = (error, ...codes) => error instanceof github.ApiError && codes.includes(error.status);
 const marker = (id) => `<!-- wrap:queued:${id} -->`;
@@ -96,12 +95,11 @@ async function saveWrap(git, request, number, verify) {
 
 function pagesPublisher(api, now, sleep, jobDeadline, log, verifyDeployment) {
   const requested = new Map();
-  const baselines = new Map();
-  let deployed;
+  let accepted;
   let blocked = false;
   let halted = false;
   const halt = () => {
-    if (!halted) log('Pages publication halted: could not verify unpublished wrap sources or confirm current main. An already requested build cannot be recalled here.');
+    if (!halted) log('Pages publication halted: review tracked wrap provenance, source visibility, and the current main revision before retrying. This cannot recall an already requested build or a served snapshot.');
     halted = true;
   };
   const report = (error, requesting) => {
@@ -112,55 +110,44 @@ function pagesPublisher(api, now, sleep, jobDeadline, log, verifyDeployment) {
       log('Pages API request failed; a later run can retry publication.');
     }
   };
-  const remember = (build, fromHistory = false) => {
-    if (!matches(REVISION, build?.commit) || build.status !== 'built') return;
-    const observed = Date.parse(build.created_at);
-    const known = Date.parse(deployed?.created_at);
-    if (observed < known || (fromHistory && deployed && !(observed >= known))) return;
-    if (observed === known) {
-      const buildNumber = ({ url }) => isString(url) ? Number(/\/pages\/builds\/(\d+)$/.exec(url)?.[1]) : NaN;
-      if (buildNumber(build) < buildNumber(deployed)) return;
-    }
-    deployed = build;
-  };
   const latest = async (deadline) => {
     try {
-      const build = await api('/pages/builds/latest', { deadline });
-      remember(build);
-      return build;
+      return await api('/pages/builds/latest', { deadline });
     } catch (error) {
       if (!statusIs(error, 404)) report(error, false);
       return null;
     }
   };
-  const findDeployed = async (deadline) => {
-    if (blocked || now() >= deadline) return;
+  const currentDeployment = async (deadline) => {
+    if (now() >= deadline) return;
+    const observed = await latest(deadline);
+    if (observed?.status === 'built') return matches(REVISION, observed.commit) ? observed : undefined;
     try {
-      for (let page = 1; now() < deadline; page++) {
+      for (let page = 1; page <= 10 && now() < deadline; page++) {
         const builds = await api(`/pages/builds?per_page=100&page=${page}`, { deadline });
         if (!Array.isArray(builds)) throw new Error('Invalid Pages build history.');
-        const successful = builds.find((build) => build?.status === 'built' && matches(REVISION, build.commit));
-        if (successful) { remember(successful, true); return; }
+        const successful = builds.find((build) => build?.status === 'built');
+        if (successful) return matches(REVISION, successful.commit) ? successful : undefined;
         if (builds.length < 100) return;
       }
     } catch (error) {
       if (!statusIs(error, 404)) report(error, false);
     }
   };
-  const verify = async (target, baseline, deadline) => {
+  const verify = async (target, deadline, confirmMain = true) => {
     if (halted) return false;
     try {
-      await verifyDeployment(target, baseline, deadline);
+      await verifyDeployment(target, Math.min(now() + MINUTE, deadline), confirmMain);
       return true;
     } catch {
       halt();
       return false;
     }
   };
-  const start = async (target, observed, baseline, deadline) => {
+  const start = async (target, observed, deadline) => {
     if (blocked || requested.has(target) || (observed?.commit === target
       && ['built', 'queued', 'building'].includes(observed.status))) return;
-    if (!await verify(target, baseline, deadline)) return;
+    if (!await verify(target, deadline)) return;
     const previousError = observed?.commit === target && observed.status === 'errored' ? observed : null;
     requested.set(target, { previousError, progressed: false });
     try {
@@ -180,35 +167,29 @@ function pagesPublisher(api, now, sleep, jobDeadline, log, verifyDeployment) {
     return !previous || attempt.progressed || ['url', 'created_at'].some((key) =>
       isString(previous[key]) && isString(build[key]) && previous[key] !== build[key]);
   };
+  const buildKey = ({ commit, url, created_at }) => JSON.stringify([commit, url, created_at]);
   return {
     get halted() { return halted; },
-    get deployed() { return deployed?.commit; },
     halt,
     async heal(head) {
       const deadline = Math.min(now() + MINUTE, jobDeadline);
       const observed = await latest(deadline);
-      if (!deployed) await findDeployed(deadline);
-      const baseline = deployed?.commit;
-      baselines.set(head, baseline);
-      if (observed?.commit === head && ['queued', 'building'].includes(observed.status)) {
-        await verify(head, baseline, deadline);
+      if (observed?.commit === head && ['built', 'queued', 'building'].includes(observed.status)) {
+        if (await verify(head, deadline) && observed.status === 'built') accepted = buildKey(observed);
       } else {
-        await start(head, observed, baseline, deadline);
+        await start(head, observed, deadline);
       }
     },
     async publish(target) {
       const deadline = Math.min(now() + 10 * MINUTE, jobDeadline);
-      const previous = deployed?.commit;
       let build = await latest(deadline);
-      if (build?.status !== 'built') await findDeployed(deadline);
-      const baseline = baselines.has(target) ? baselines.get(target) : previous ?? deployed?.commit;
-      await start(target, build, baseline, deadline);
-      if (halted || blocked || !await verify(target, baseline, deadline)) return;
+      await start(target, build, deadline);
       if (!requested.has(target) && build?.commit !== target) return;
+      if (build?.commit === target && ['queued', 'building'].includes(build.status)
+        && !await verify(target, deadline)) return;
       while (!halted && !blocked) {
         if (finished(target, build)) {
-          if (build.status === 'built') await verify(target, baseline, deadline);
-          else await findDeployed(deadline);
+          if (build.status === 'built' && await verify(target, deadline)) accepted = buildKey(build);
           return;
         }
         const remaining = deadline - now();
@@ -217,6 +198,18 @@ function pagesPublisher(api, now, sleep, jobDeadline, log, verifyDeployment) {
         if (now() >= deadline) return;
         build = await latest(deadline);
       }
+    },
+    async provesPublished(matchesOutput) {
+      const deadline = Math.min(now() + MINUTE, jobDeadline);
+      const build = await currentDeployment(deadline);
+      if (!build || !await matchesOutput(build.commit)) return false;
+      const key = buildKey(build);
+      if (accepted === key) return true;
+      // The confirmed deployment need not be current main, but it still needs valid sources.
+      if (!await verify(build.commit, deadline, false)) return false;
+      accepted = key;
+      const fresh = await currentDeployment(deadline);
+      return Boolean(fresh && buildKey(fresh) === key);
     },
   };
 }
@@ -391,18 +384,31 @@ export async function runRequests({
       if (!(error instanceof LabelExistsError)) throw error;
     }
   }
-  const publisher = pagesPublisher(api, now, sleep, jobDeadline, log, async (target, baseline, deadline) => {
-    for (const { id, stats } of await git.unpublishedWraps(target, baseline)) {
+  const publisher = pagesPublisher(api, now, sleep, jobDeadline, log, async (target, deadline, confirmMain) => {
+    const checkTime = () => {
+      if (now() >= deadline) throw new Error('Pages verification deadline reached.');
+    };
+    const identities = new Map();
+    for (const { id, stats } of await git.publicationWraps(target, checkTime)) {
+      checkTime();
       const meta = stats?.meta;
       const sources = meta?.sources;
       if (!Array.isArray(sources) || !sources.length || sources.length > 5
         || !Number.isInteger(meta.year) || !isString(meta.name) || !compatible(meta, meta.year, sources)
         || wrapId(meta.name, meta.repos, meta.year) !== id) throw new PublicRepoError(PUBLIC_ERROR);
-      if (now() >= deadline) throw new PublicRepoError(PUBLIC_ERROR);
-      const client = { rest: (path, init) => site.rest(path, { ...init, deadline }) };
-      await recheck(client, provider, sources);
+      for (const source of sources) {
+        const prior = identities.get(source.fullName);
+        if (prior && !sourceListMatches([prior], [source])) throw new PublicRepoError(PUBLIC_ERROR);
+        identities.set(source.fullName, source);
+      }
     }
-    if (await git.refresh() !== target) throw new Error('Main changed before Pages publication.');
+    const client = { rest: (path, init) => site.rest(path, { ...init, deadline }) };
+    for (const source of identities.values()) {
+      checkTime();
+      await recheck(client, provider, [source]);
+    }
+    if (confirmMain && await git.refresh() !== target) throw new Error('Main changed before Pages publication.');
+    checkTime();
   });
   const startHead = await git.refresh();
   await publisher.heal(startHead);
@@ -448,14 +454,6 @@ export async function runRequests({
   if (publisher.halted) return { publicationHalted: true };
   for (const result of verified) {
     const { id, number, repos } = result;
-    let published = false;
-    if (publisher.deployed) {
-      try {
-        published = await matchesOutput(publisher.deployed, result);
-      } catch {
-        // A build from outside the fetched history is not proof this snapshot was served.
-      }
-    }
     try {
       await recheck(site, provider, repos);
     } catch (error) {
@@ -463,6 +461,14 @@ export async function runRequests({
       continue;
     }
     try {
+      const published = await publisher.provesPublished(async (revision) => {
+        try {
+          return await matchesOutput(revision, result);
+        } catch {
+          return false;
+        }
+      });
+      if (publisher.halted) return { publicationHalted: true };
       const link = `${siteUrl}?w=${id}`;
       await comment(number, published ? `🎁 Your wrap is ready: ${link}`
         : `Publishing is delayed. Your wrap should appear here after the next Pages build: ${link}`);
@@ -567,18 +573,12 @@ export function createWrapCheckout(cwd, git) {
       if (!match || match[2] !== path) throw new Error('Unsafe wrap revision.');
       return JSON.parse(git('cat-file', 'blob', match[1]));
     },
-    unpublishedWraps(target, deployed) {
-      if (target === deployed) return [];
-      let before = new Map();
-      if (deployed) {
-        try {
-          before = wrapTree(deployed);
-        } catch {
-          // If the previous deployment isn't in local history, verify every wrap on current main.
-        }
-      }
+    publicationWraps(target, checkTime = () => {}) {
+      checkTime();
       return [...wrapTree(target)].flatMap(([path, entry]) => {
-        if (before.get(path) === entry || (path === MIGRATED_WRAP && entry === `100644 blob ${MIGRATED_BLOB}`)) return [];
+        checkTime();
+        const trusted = STATIC_WRAP_BLOBS.get(path);
+        if (trusted && entry === `100644 blob ${trusted}`) return [];
         const id = path.slice('data/wraps/'.length, -5);
         wrapPath(id);
         const match = /^100(?:644|755) blob ([a-f0-9]{40})$/.exec(entry);
