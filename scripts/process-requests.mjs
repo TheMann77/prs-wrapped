@@ -18,10 +18,14 @@ const BOT_ID = 41898282;
 const BOT_EMAIL = `${BOT_ID}+${BOT}@users.noreply.github.com`;
 const COAUTHOR = 'Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>';
 const QUEUE_NOTE = "⏳ Queued: the GitHub API limit has been reached for now, so I'll retry automatically.";
+const TERMINAL_DEFER = 'GitHub API limits kept getting in the way. Please try again later.';
 const PUBLIC_ERROR = 'A repository is missing, inaccessible, or not public with the expected identity. Only public repositories can be wrapped.';
 const RUN_ID = /^[1-9][0-9]{0,19}$/;
 const WRAP_ID = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?-[0-9]{4}-[a-f0-9]{8}$/;
 const REVISION = /^[a-f0-9]{40}$/;
+// The migrated snapshot predates provenance. Trust this exact checked-in blob, not a filename or a demo flag.
+const MIGRATED_WRAP = 'data/wraps/prs-2026-04fe4d90.json';
+const MIGRATED_BLOB = '1c7fbb88d5528b43483692cccdaaeb641b4a36f6';
 const positiveInt = (n) => Number.isSafeInteger(n) && n > 0;
 const statusIs = (error, ...codes) => error instanceof github.ApiError && codes.includes(error.status);
 const marker = (id) => `<!-- wrap:queued:${id} -->`;
@@ -81,7 +85,7 @@ async function saveWrap(git, request, number, verify) {
     const existing = (await git.readWraps()).find((wrap) => wrap.id === id);
     assertCanWrite(existing, request);
     await verify();
-    if ((existing && jsonEqual(existing.stats, stats)) || await git.store(id, stats, number)) {
+    if ((existing && jsonEqual(existing.stats, stats)) || await git.store(id, stats, number, verify)) {
       await git.clean();
       return;
     }
@@ -90,10 +94,16 @@ async function saveWrap(git, request, number, verify) {
   throw new Error('Could not fast-forward main.');
 }
 
-function pagesPublisher(api, now, sleep, jobDeadline, log) {
-  const built = new Set();
+function pagesPublisher(api, now, sleep, jobDeadline, log, verifyDeployment) {
   const requested = new Map();
+  const baselines = new Map();
+  let deployed;
   let blocked = false;
+  let halted = false;
+  const halt = () => {
+    if (!halted) log('Pages publication halted: could not verify unpublished wrap sources or confirm current main. An already requested build cannot be recalled here.');
+    halted = true;
+  };
   const report = (error, requesting) => {
     if (statusIs(error, 401, 403) || (requesting && statusIs(error, 404))) {
       if (!blocked) log('Pages API permission or configuration blocked publication.');
@@ -102,19 +112,55 @@ function pagesPublisher(api, now, sleep, jobDeadline, log) {
       log('Pages API request failed; a later run can retry publication.');
     }
   };
+  const remember = (build, fromHistory = false) => {
+    if (!matches(REVISION, build?.commit) || build.status !== 'built') return;
+    const observed = Date.parse(build.created_at);
+    const known = Date.parse(deployed?.created_at);
+    if (observed < known || (fromHistory && deployed && !(observed >= known))) return;
+    if (observed === known) {
+      const buildNumber = ({ url }) => isString(url) ? Number(/\/pages\/builds\/(\d+)$/.exec(url)?.[1]) : NaN;
+      if (buildNumber(build) < buildNumber(deployed)) return;
+    }
+    deployed = build;
+  };
   const latest = async (deadline) => {
     try {
       const build = await api('/pages/builds/latest', { deadline });
-      if (matches(REVISION, build?.commit) && build.status === 'built') built.add(build.commit);
+      remember(build);
       return build;
     } catch (error) {
       if (!statusIs(error, 404)) report(error, false);
       return null;
     }
   };
-  const start = async (target, observed, deadline) => {
+  const findDeployed = async (deadline) => {
+    if (blocked || now() >= deadline) return;
+    try {
+      for (let page = 1; now() < deadline; page++) {
+        const builds = await api(`/pages/builds?per_page=100&page=${page}`, { deadline });
+        if (!Array.isArray(builds)) throw new Error('Invalid Pages build history.');
+        const successful = builds.find((build) => build?.status === 'built' && matches(REVISION, build.commit));
+        if (successful) { remember(successful, true); return; }
+        if (builds.length < 100) return;
+      }
+    } catch (error) {
+      if (!statusIs(error, 404)) report(error, false);
+    }
+  };
+  const verify = async (target, baseline, deadline) => {
+    if (halted) return false;
+    try {
+      await verifyDeployment(target, baseline, deadline);
+      return true;
+    } catch {
+      halt();
+      return false;
+    }
+  };
+  const start = async (target, observed, baseline, deadline) => {
     if (blocked || requested.has(target) || (observed?.commit === target
       && ['built', 'queued', 'building'].includes(observed.status))) return;
+    if (!await verify(target, baseline, deadline)) return;
     const previousError = observed?.commit === target && observed.status === 'errored' ? observed : null;
     requested.set(target, { previousError, progressed: false });
     try {
@@ -135,18 +181,36 @@ function pagesPublisher(api, now, sleep, jobDeadline, log) {
       isString(previous[key]) && isString(build[key]) && previous[key] !== build[key]);
   };
   return {
-    built,
+    get halted() { return halted; },
+    get deployed() { return deployed?.commit; },
+    halt,
     async heal(head) {
       const deadline = Math.min(now() + MINUTE, jobDeadline);
-      await start(head, await latest(deadline), deadline);
+      const observed = await latest(deadline);
+      if (!deployed) await findDeployed(deadline);
+      const baseline = deployed?.commit;
+      baselines.set(head, baseline);
+      if (observed?.commit === head && ['queued', 'building'].includes(observed.status)) {
+        await verify(head, baseline, deadline);
+      } else {
+        await start(head, observed, baseline, deadline);
+      }
     },
-    async publish(target, mayStart) {
+    async publish(target) {
       const deadline = Math.min(now() + 10 * MINUTE, jobDeadline);
+      const previous = deployed?.commit;
       let build = await latest(deadline);
-      if (mayStart) await start(target, build, deadline);
+      if (build?.status !== 'built') await findDeployed(deadline);
+      const baseline = baselines.has(target) ? baselines.get(target) : previous ?? deployed?.commit;
+      await start(target, build, baseline, deadline);
+      if (halted || blocked || !await verify(target, baseline, deadline)) return;
       if (!requested.has(target) && build?.commit !== target) return;
-      while (!blocked) {
-        if (finished(target, build)) return;
+      while (!halted && !blocked) {
+        if (finished(target, build)) {
+          if (build.status === 'built') await verify(target, baseline, deadline);
+          else await findDeployed(deadline);
+          return;
+        }
         const remaining = deadline - now();
         if (remaining <= 0) return;
         await sleep(Math.min(10_000, remaining));
@@ -196,23 +260,36 @@ export async function runRequests({
     && Number.isFinite(Date.parse(issue.created_at)));
   const keyOrder = (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.number - b.number;
 
-  async function defer(n) {
+  async function readDeferrals(n) {
     const comments = await paginate(`${issuePath(n)}/comments`);
     const runs = new Set();
+    let notedFailure = false;
     for (const { body, user } of comments) {
       if (user?.id !== BOT_ID || user.login !== BOT || user.type !== 'Bot' || !isString(body)) continue;
+      if (body === `😢 ${TERMINAL_DEFER}`) notedFailure = true;
       const prefix = `${QUEUE_NOTE}\n\n`;
       const text = body.startsWith(prefix) ? body.slice(prefix.length) : body;
       const previous = /^<!-- wrap:queued:([1-9][0-9]{0,19}) -->$/.exec(text);
       if (previous?.[0] === text) runs.add(previous[1]);
     }
+    return { runs, notedFailure };
+  }
+
+  async function finishDeferral(n, notedFailure) {
+    if (!notedFailure) await comment(n, `😢 ${TERMINAL_DEFER}`);
+    await label(n, 'wrap-failed');
+    await close(n, 'not_planned');
+  }
+
+  async function defer(n) {
+    const { runs, notedFailure } = await readDeferrals(n);
     if (!runs.has(runId)) {
       if (runs.size < 2) await label(n, 'wrap-queued');
       await comment(n, `${runs.size ? '' : `${QUEUE_NOTE}\n\n`}${marker(runId)}`);
       runs.add(runId);
     }
     if (runs.size < 3) return true;
-    await fail(n, 'GitHub API limits kept getting in the way. Please try again later.');
+    await finishDeferral(n, notedFailure);
     return false;
   }
 
@@ -220,6 +297,15 @@ export async function runRequests({
     const n = issue.number;
     if (capExceeded(issue, recent)) {
       await fail(n, `Sorry, there's a limit of ${DAILY_CAP} wrap requests per person per day. Please try again tomorrow.`);
+      return;
+    }
+    const { runs, notedFailure } = await readDeferrals(n);
+    if (runs.size >= 3) {
+      try {
+        await finishDeferral(n, notedFailure);
+      } catch {
+        log('Could not finalize a terminal wrap request deferral; a later run can retry.');
+      }
       return;
     }
     const v = validateRequest(parseIssueBody(isString(issue.body) ? issue.body : ''), new Date(now()));
@@ -305,9 +391,22 @@ export async function runRequests({
       if (!(error instanceof LabelExistsError)) throw error;
     }
   }
-  const publisher = pagesPublisher(api, now, sleep, jobDeadline, log);
+  const publisher = pagesPublisher(api, now, sleep, jobDeadline, log, async (target, baseline, deadline) => {
+    for (const { id, stats } of await git.unpublishedWraps(target, baseline)) {
+      const meta = stats?.meta;
+      const sources = meta?.sources;
+      if (!Array.isArray(sources) || !sources.length || sources.length > 5
+        || !Number.isInteger(meta.year) || !isString(meta.name) || !compatible(meta, meta.year, sources)
+        || wrapId(meta.name, meta.repos, meta.year) !== id) throw new PublicRepoError(PUBLIC_ERROR);
+      if (now() >= deadline) throw new PublicRepoError(PUBLIC_ERROR);
+      const client = { rest: (path, init) => site.rest(path, { ...init, deadline }) };
+      await recheck(client, provider, sources);
+    }
+    if (await git.refresh() !== target) throw new Error('Main changed before Pages publication.');
+  });
   const startHead = await git.refresh();
   await publisher.heal(startHead);
+  if (publisher.halted) return { publicationHalted: true };
   const listed = knownIssues(await paginate('/issues?labels=wrap-request&state=open'));
   const open = [...new Map(listed.map((issue) => [issue.number, issue])).values()].sort(keyOrder);
   if (!open.length) return;
@@ -342,14 +441,17 @@ export async function runRequests({
       await handleIssueError(result.number, error);
     }
   }
+  if (unsafeWrite) publisher.halt();
+  if (publisher.halted) return { publicationHalted: true };
   if (!verified.length) return;
-  await publisher.publish(target, !unsafeWrite);
+  await publisher.publish(target);
+  if (publisher.halted) return { publicationHalted: true };
   for (const result of verified) {
     const { id, number, repos } = result;
     let published = false;
-    for (const revision of publisher.built) {
+    if (publisher.deployed) {
       try {
-        if (await matchesOutput(revision, result)) { published = true; break; }
+        published = await matchesOutput(publisher.deployed, result);
       } catch {
         // A build from outside the fetched history is not proof this snapshot was served.
       }
@@ -407,6 +509,17 @@ export function createWrapCheckout(cwd, git) {
   const assertClean = () => {
     if (pending || status()) throw new Error('Wrap checkout is not clean.');
   };
+  const wrapTree = (revision) => {
+    if (!matches(REVISION, revision)) throw new Error('Invalid wrap tree revision.');
+    const entries = git('ls-tree', '-r', '-z', revision, '--', 'data/wraps/').split('\0').filter(Boolean);
+    return new Map(entries.flatMap((entry) => {
+      const tab = entry.indexOf('\t');
+      const path = entry.slice(tab + 1);
+      if (tab < 0 || !path.startsWith('data/wraps/')) throw new Error('Invalid wrap tree path.');
+      if (!path.endsWith('.json')) return [];
+      return [[path, entry.slice(0, tab)]];
+    }));
+  };
   const clean = () => {
     if (pending) {
       const path = wrapPath(pending);
@@ -454,7 +567,26 @@ export function createWrapCheckout(cwd, git) {
       if (!match || match[2] !== path) throw new Error('Unsafe wrap revision.');
       return JSON.parse(git('cat-file', 'blob', match[1]));
     },
-    store(id, stats, number) {
+    unpublishedWraps(target, deployed) {
+      if (target === deployed) return [];
+      let before = new Map();
+      if (deployed) {
+        try {
+          before = wrapTree(deployed);
+        } catch {
+          // If the previous deployment isn't in local history, verify every wrap on current main.
+        }
+      }
+      return [...wrapTree(target)].flatMap(([path, entry]) => {
+        if (before.get(path) === entry || (path === MIGRATED_WRAP && entry === `100644 blob ${MIGRATED_BLOB}`)) return [];
+        const id = path.slice('data/wraps/'.length, -5);
+        wrapPath(id);
+        const match = /^100(?:644|755) blob ([a-f0-9]{40})$/.exec(entry);
+        if (!match) throw new Error('Unsafe unpublished wrap.');
+        return [{ id, stats: JSON.parse(git('cat-file', 'blob', match[1])) }];
+      });
+    },
+    async store(id, stats, number, beforePush) {
       issuePath(number);
       assertClean();
       const path = wrapPath(id);
@@ -470,6 +602,7 @@ export function createWrapCheckout(cwd, git) {
       git('-c', 'commit.gpgsign=false', 'commit', '-m', `Add wrap ${id} (#${number})`, '-m', COAUTHOR);
       pending = undefined;
       assertClean();
+      await beforePush();
       try {
         git('push', 'origin', 'HEAD:refs/heads/main');
         return true;
@@ -565,10 +698,11 @@ async function main() {
   const token = env.GITHUB_TOKEN.trim();
   const jobDeadline = Date.now() + JOB_TIME;
   const site = siteClient({ token, jobDeadline, limits: { graphql: Infinity, diffs: Infinity, ms: Infinity } }, config.siteRepo);
-  await runRequests({
+  const result = await runRequests({
     config, site, makeClient: (options) => github.createClient({ ...options, token }),
     git: createWrapCheckout(root, runGit), runId: env.GITHUB_RUN_ID, jobDeadline, log: (message) => console.error(message),
   });
+  if (result?.publicationHalted) process.exitCode = 1;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

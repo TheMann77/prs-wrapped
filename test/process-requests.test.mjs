@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { ApiError, DeferError, TooBigError } from '../scripts/providers/github.mjs';
 import { wrapId } from '../scripts/requests.mjs';
 
@@ -30,10 +31,13 @@ const prs = Array.from({ length: 5 }, (_, i) => ({
 }));
 
 function fixture({ open = [], recent = open, wraps = [], comments = [], remaining = 1000,
-  resolveRepo = () => repo, count = () => 10, cohort = () => prs, initialBuild, afterPost, rejectPush } = {}) {
+  resolveRepo = () => repo, count = () => 10, cohort = () => prs, initialBuild, afterPost, rejectPush,
+  remoteWraps, buildHistory, rejectClose, additionalWrap } = {}) {
   const events = [], messages = [];
-  let time = Date.parse(timestamp), current = 1, head = rev(current), build = initialBuild ?? { commit: head, status: 'built' };
-  const revisions = new Map([[head, new Map(wraps.map(({ id, stats }) => [id, stats]))]]);
+  let time = Date.parse(timestamp), current = remoteWraps ? 2 : 1, head = rev(current), build = initialBuild ?? { commit: rev(1), status: 'built' };
+  const fileMap = (entries) => new Map(entries.map(({ id, stats }) => [id, stats]));
+  const revisions = new Map([[rev(1), fileMap(wraps)]]);
+  if (remoteWraps) revisions.set(head, fileMap(remoteWraps));
   const history = new Map(comments.map(([n, records]) => [n, [...records]]));
   const json = (value) => structuredClone(value);
   const site = {
@@ -58,6 +62,7 @@ function fixture({ open = [], recent = open, wraps = [], comments = [], remainin
         build = afterPost ? afterPost(head, events) : { commit: head, status: 'built' };
         return { status: 'queued' };
       }
+      if (pathname === '/pages/builds') return buildHistory ?? [{ commit: rev(1), status: 'built' }];
       const [, number, suffix] = /^\/issues\/(\d+)(\/.*)?$/.exec(pathname) ?? [];
       const n = Number(number);
       assert.ok(n > 0, 'unexpected request path');
@@ -71,6 +76,7 @@ function fixture({ open = [], recent = open, wraps = [], comments = [], remainin
         messages.push([n, body.body]);
         events.push(['comment', n]);
       } else if (method === 'PATCH') {
+        if (rejectClose?.(n)) throw new ApiError(403);
         events.push(['close', n, body.state_reason]);
       } else if (method === 'POST' && suffix === '/labels') {
         events.push(['label', n, body.labels[0]]);
@@ -84,10 +90,16 @@ function fixture({ open = [], recent = open, wraps = [], comments = [], remainin
     async refresh() { return head; },
     async readWraps() { return [...revisions.get(head)].map(([id, stats]) => ({ id, stats: json(stats) })); },
     async readWrapAt(revision, id) { return revisions.get(revision)?.get(id) ?? null; },
-    async store(id, stats, number) {
+    async unpublishedWraps(target, deployed) {
+      return [...revisions.get(target)].filter(([id, stats]) => JSON.stringify(revisions.get(deployed)?.get(id)) !== JSON.stringify(stats))
+        .map(([id, stats]) => ({ id, stats: json(stats) }));
+    },
+    async store(id, stats, number, beforePush) {
+      await beforePush?.();
       events.push(['store', id, number]);
       if (rejectPush?.(current, revisions.get(head))) return false;
       const files = new Map(revisions.get(head)).set(id, json(stats));
+      if (additionalWrap) files.set(additionalWrap.id, json(additionalWrap.stats));
       head = rev(++current);
       revisions.set(head, files);
       return true;
@@ -239,10 +251,85 @@ test('heals an errored revision and waits for its replacement without posting tw
 test('does not start a duplicate build for an already-running main revision', async () => {
   const { runRequests } = await load();
   const f = fixture({ open: [issue(1, 'Existing')], wraps: [snapshot('Existing')],
-    initialBuild: () => ({ commit: rev(1), status: 'building' }) });
+    initialBuild: () => ({ commit: rev(1), status: 'building' }), buildHistory: [] });
   await runRequests(f.options);
   assert.equal(f.events.some(([op]) => op === 'publish'), false);
   assert.match(f.messages[0][1], /publishing is delayed/i);
+});
+
+test('startup refuses to publish an earlier pushed wrap with changed identity or missing provenance', async () => {
+  const { runRequests } = await load();
+  for (const candidate of [snapshot('Pushed'), snapshot('Pushed', [])]) {
+    const f = fixture({ remoteWraps: [candidate], resolveRepo: () => ({ ...repo, repositoryId: 'R_Replacement' }) });
+    await runRequests(f.options);
+    assert.equal(f.events.some(([op]) => op === 'publish'), false);
+    assert.ok(f.events.some(([op, msg]) => op === 'log' && /publication halted/i.test(msg)));
+  }
+});
+
+test('rechecks after staging and before the push, not only before writing', async () => {
+  const { runRequests } = await load();
+  for (const [failAt, attempted] of [[3, 0], [5, 1]]) {
+    let lookups = 0;
+    const f = fixture({ open: [issue(1, 'New')], wraps: [snapshot('Original')], rejectPush: () => true,
+      resolveRepo: () => ++lookups < failAt ? repo : { ...repo, public: false } });
+    await runRequests(f.options);
+    assert.equal(f.events.filter(([op]) => op === 'store').length, attempted);
+    assert.equal(f.events.some(([op]) => op === 'publish'), false);
+    assert.match(f.messages[0][1], /missing, inaccessible, or not public/i);
+  }
+});
+
+test('halts readiness when an unpublished snapshot loses verification during the Pages build', async () => {
+  const { runRequests } = await load();
+  const f = fixture({ open: [issue(1, 'New')], wraps: [snapshot('Original')],
+    resolveRepo: (_ref, events) => events.some(([op]) => op === 'publish') ? { ...repo, public: false } : repo });
+  await runRequests(f.options);
+  assert.deepEqual(f.events.filter(([op]) => op === 'publish'), [['publish', rev(2)]]);
+  assert.ok(f.events.some(([op, msg]) => op === 'log' && /publication halted/i.test(msg)));
+  assert.doesNotMatch(JSON.stringify(f.messages), /your wrap is ready/i);
+});
+
+test('batch verification includes unpublished snapshots outside the ready queue', async () => {
+  const { runRequests } = await load();
+  const f = fixture({ open: [issue(1, 'New')], wraps: [snapshot('Original')],
+    additionalWrap: snapshot('Unknown', []) });
+  await runRequests(f.options);
+  assert.equal(f.events.filter(([op]) => op === 'store').length, 1);
+  assert.equal(f.events.some(([op]) => op === 'publish' || op === 'close'), false);
+  assert.ok(f.events.some(([op, msg]) => op === 'log' && /publication halted/i.test(msg)));
+});
+
+test('a newer successful deployment with no snapshot supersedes older positive evidence', async () => {
+  const { runRequests } = await load();
+  const f = fixture({ open: [issue(1, 'Original'), issue(2, 'New')], wraps: [snapshot('Original')],
+    afterPost: () => ({ commit: rev(3), status: 'built' }) });
+  await runRequests(f.options);
+  assert.doesNotMatch(JSON.stringify(f.messages), /your wrap is ready/i);
+  assert.match(f.messages[0][1], /publishing is delayed/i);
+});
+
+test('startup retains the last deployed snapshot while a newer build is pending', async () => {
+  const { runRequests } = await load();
+  const existing = snapshot('Original');
+  const f = fixture({ open: [issue(1, 'Original')], wraps: [existing], remoteWraps: [existing],
+    initialBuild: { commit: rev(2), status: 'building' } });
+  await runRequests(f.options);
+  assert.equal(f.events.some(([op]) => op === 'publish'), false);
+  assert.match(f.messages[0][1], /your wrap is ready/i);
+});
+
+test('reconciles an unfinished third deferral before any repository lookup', async () => {
+  const { runRequests } = await load();
+  const records = ['97', '98', '99'].map((run) => ({ user: bot, body: `<!-- wrap:queued:${run} -->` }));
+  let block = true;
+  const f = fixture({ open: [issue(1, 'Waiting')], comments: [[1, records]], rejectClose: () => block });
+  await runRequests(f.options);
+  block = false;
+  await runRequests({ ...f.options, runId: '101' });
+  assert.equal(f.events.some(([op]) => op === 'resolve'), false);
+  assert.deepEqual(f.events.filter(([op]) => op === 'close'), [['close', 1, 'not_planned']]);
+  assert.equal(f.messages.filter(([, body]) => /limits kept getting in the way/i.test(body)).length, 1);
 });
 
 test('a concurrent push cannot overwrite a different identity at the output path', async () => {
@@ -293,18 +380,35 @@ test('checkout writes and cleans only the requested tracked output and never for
     return localGit(...args);
   });
   assert.equal(git.refresh(), base);
-  assert.throws(() => git.store(output.id, output.stats, 7), /Rejected fixture commit/);
+  await assert.rejects(async () => git.store(output.id, output.stats, 7, async () => {}), /Rejected fixture commit/);
   git.clean();
   assert.equal(localGit('status', '--porcelain'), '');
   mkdirSync(join(cwd, 'data', 'wraps'), { recursive: true });
   writeFileSync(join(cwd, 'data', 'wraps', ignored), '{}');
   assert.deepEqual(git.readWraps(), []);
   rejectCommit = false;
-  assert.equal(git.store(output.id, output.stats, 7), true);
+  assert.equal(await git.store(output.id, output.stats, 7, async () => {}), true);
   assert.deepEqual(pushes, [['push', 'origin', 'HEAD:refs/heads/main']]);
   assert.equal(localGit('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').trim(), path);
-  assert.deepEqual(git.readWrapAt(localGit('rev-parse', 'HEAD').trim(), output.id), output.stats);
+  const committed = localGit('rev-parse', 'HEAD').trim();
+  assert.deepEqual(git.readWrapAt(committed, output.id), output.stats);
+  assert.deepEqual(git.unpublishedWraps(committed, base), [output]);
+  assert.deepEqual(git.unpublishedWraps(committed, committed), []);
   assert.equal(localGit('status', '--porcelain'), '');
+
+  const migrated = 'prs-2026-04fe4d90.json';
+  const migratedPath = join(cwd, 'data', 'wraps', migrated);
+  const migratedUrl = new URL(`../data/wraps/${migrated}`, import.meta.url);
+  writeFileSync(migratedPath, readFileSync(migratedUrl));
+  localGit('add', '--', migratedPath);
+  localGit('commit', '-qm', 'Migrated fixture');
+  assert.deepEqual(git.unpublishedWraps(localGit('rev-parse', 'HEAD').trim(), committed), []);
+  writeFileSync(migratedPath, '{}');
+  localGit('add', '--', migratedPath);
+  localGit('commit', '-qm', 'Modified migration fixture');
+  assert.deepEqual(git.unpublishedWraps(localGit('rev-parse', 'HEAD').trim(), committed), [
+    { id: migrated.slice(0, -5), stats: {} },
+  ]);
 });
 
 test('keeps hard bounds separate from rate deferral and safely handles Pages permissions', async () => {
@@ -335,7 +439,8 @@ test('reserves GraphQL headroom for veteran verification as well as the prefligh
 });
 
 test('entrypoint denies a developer checkout without contacting git or exposing configuration', () => {
-  const result = spawnSync(process.execPath, ['scripts\\process-requests.mjs'], {
+  const entrypoint = fileURLToPath(new URL('../scripts/process-requests.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [entrypoint], {
     env: { ...process.env, GITHUB_ACTIONS: 'false', GITHUB_TOKEN: 'RAW-CREDENTIAL' }, encoding: 'utf8',
   });
   assert.equal(result.status, 1);
