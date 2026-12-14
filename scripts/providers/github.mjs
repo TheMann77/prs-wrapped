@@ -73,10 +73,7 @@ async function timedAttempt(run, timeout, timeoutError, callerSignal) {
   });
   try {
     // An injected transport or response body may not honor the signal.
-    return await Promise.race([
-      run(controller.signal).catch(() => { throw TRANSPORT_FAILURE; }),
-      stopped,
-    ]);
+    return await Promise.race([run(controller.signal), stopped]);
   } finally {
     clearTimeout(timer);
     callerSignal?.removeEventListener('abort', cancel);
@@ -172,14 +169,22 @@ export function createClient({
       let raw;
       try {
         ({ response, raw } = await timedAttempt(async (signal) => {
-          if (search) lastSearch = now();
+          const href = url.href;
+          const fetchInit = { ...init, method, headers, body: encoded, signal, redirect: 'manual' };
+          const dispatchedAt = now();
+          if (dispatchedAt >= deadline) throw deadlineError();
+          if (search) lastSearch = dispatchedAt;
           if (kind) attempts[kind]++;
-          const response = await doFetch(url.href, { ...init, method, headers, body: encoded, signal, redirect: 'manual' });
-          if (REDIRECTS.has(response.status)) {
-            void response.body?.cancel().catch(() => {});
-            return { response };
+          try {
+            const response = await doFetch(href, fetchInit);
+            if (REDIRECTS.has(response.status)) {
+              void response.body?.cancel().catch(() => {});
+              return { response };
+            }
+            return { response, raw: await response.text() };
+          } catch {
+            throw TRANSPORT_FAILURE;
           }
-          return { response, raw: await response.text() };
         }, Math.min(remaining, ATTEMPT_TIMEOUT), remaining <= ATTEMPT_TIMEOUT ? deadlineError() : TRANSPORT_FAILURE, init.signal));
       } catch (error) {
         if (error !== TRANSPORT_FAILURE) throw error;

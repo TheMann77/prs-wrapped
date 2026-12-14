@@ -335,3 +335,38 @@ test('search pacing rejects a caller that cannot start before its deadline while
     await pending;
   }
 });
+
+test('deadline crossings during attempt setup do not dispatch or charge an attempt', async (t) => {
+  let time = 20_000;
+  let setupAdvance = 0;
+  const setAttemptTimer = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (...args) => {
+    time += setupAdvance;
+    setupAdvance = 0;
+    return setAttemptTimer(...args);
+  });
+  const starts = [];
+  const waits = [];
+  const options = {
+    token: 'fixture-token',
+    now: () => time,
+    sleep: async (ms) => { waits.push(ms); time += ms; },
+    fetch: async (url) => { starts.push(new URL(url).pathname); return json({}); },
+  };
+
+  const wrap = createClient({ ...options, limits: { ms: 100 } });
+  setupAdvance = 100;
+  await assert.rejects(wrap.graphql('query { viewer { login } }'), TooBigError);
+
+  const job = createClient({ ...options, jobDeadline: time + 100 });
+  setupAdvance = 101;
+  await assert.rejects(job.search('/search/issues'), DeferError);
+
+  assert.deepEqual(starts, []);
+  assert.equal(wrap.used.graphql, 0);
+
+  // The rejected search must not delay the next client.
+  await createClient(options).search('/search/issues');
+  assert.deepEqual(starts, ['/search/issues']);
+  assert.deepEqual(waits, []);
+});
