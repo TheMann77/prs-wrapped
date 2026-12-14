@@ -23,8 +23,11 @@ const PUBLIC_ERROR = 'A repository is missing, inaccessible, or not public with 
 const RUN_ID = /^[1-9][0-9]{0,19}$/;
 const WRAP_ID = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?-[0-9]{4}-[a-f0-9]{8}$/;
 const REVISION = /^[a-f0-9]{40}$/;
-// The migration predates provenance. Register future synthetic artifacts by exact blob too, never by a demo flag.
-const STATIC_WRAP_BLOBS = new Map([['data/wraps/prs-2026-04fe4d90.json', '1c7fbb88d5528b43483692cccdaaeb641b4a36f6']]);
+// Register static artifacts by staged blob (`git ls-files --stage`), never by a demo flag.
+const STATIC_WRAP_BLOBS = new Map([
+  ['data/wraps/prs-2026-04fe4d90.json', '1c7fbb88d5528b43483692cccdaaeb641b4a36f6'],
+  ['data/wraps/demo.json', 'd0eca30941e55dd3e34b5a16bef293186149d855'],
+]);
 const positiveInt = (n) => Number.isSafeInteger(n) && n > 0;
 const statusIs = (error, ...codes) => error instanceof github.ApiError && codes.includes(error.status);
 const marker = (id) => `<!-- wrap:queued:${id} -->`;

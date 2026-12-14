@@ -1,0 +1,1232 @@
+{
+  "year": 2026,
+  "generatedAt": "2026-12-01T00:00:00.000Z",
+  "meta": {
+    "name": "Acme",
+    "repos": [
+      "acme/web",
+      "acme/api",
+      "acme/infra"
+    ],
+    "year": 2026,
+    "generatedAt": "2026-12-01T00:00:00.000Z",
+    "provider": "github",
+    "demo": true
+  },
+  "totals": {
+    "prs": 600,
+    "allPrs": 620,
+    "additions": 112771,
+    "deletions": 54880,
+    "authors": 8,
+    "medianMergeMs": 23044570
+  },
+  "byRepo": {
+    "acme/web": {
+      "prs": 300,
+      "additions": 57344,
+      "deletions": 27540,
+      "authors": 8,
+      "medianMergeMs": 20692314.5
+    },
+    "acme/api": {
+      "prs": 200,
+      "additions": 38199,
+      "deletions": 18752,
+      "authors": 8,
+      "medianMergeMs": 24429965.5
+    },
+    "acme/infra": {
+      "prs": 100,
+      "additions": 17228,
+      "deletions": 8588,
+      "authors": 8,
+      "medianMergeMs": 24465145
+    }
+  },
+  "rhythm": {
+    "monthly": [
+      {
+        "month": "Jan",
+        "count": 58
+      },
+      {
+        "month": "Feb",
+        "count": 45
+      },
+      {
+        "month": "Mar",
+        "count": 61
+      },
+      {
+        "month": "Apr",
+        "count": 49
+      },
+      {
+        "month": "May",
+        "count": 54
+      },
+      {
+        "month": "Jun",
+        "count": 50
+      },
+      {
+        "month": "Jul",
+        "count": 63
+      },
+      {
+        "month": "Aug",
+        "count": 49
+      },
+      {
+        "month": "Sep",
+        "count": 58
+      },
+      {
+        "month": "Oct",
+        "count": 54
+      },
+      {
+        "month": "Nov",
+        "count": 59
+      },
+      {
+        "month": "Dec",
+        "count": 0
+      }
+    ],
+    "weekday": [
+      {
+        "day": "Mon",
+        "count": 111
+      },
+      {
+        "day": "Tue",
+        "count": 132
+      },
+      {
+        "day": "Wed",
+        "count": 117
+      },
+      {
+        "day": "Thu",
+        "count": 100
+      },
+      {
+        "day": "Fri",
+        "count": 114
+      },
+      {
+        "day": "Sat",
+        "count": 13
+      },
+      {
+        "day": "Sun",
+        "count": 13
+      }
+    ],
+    "hours": [
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      17,
+      65,
+      48,
+      38,
+      43,
+      40,
+      40,
+      58,
+      45,
+      63,
+      56,
+      25,
+      17,
+      11,
+      11,
+      18
+    ],
+    "busiestMonth": "Jul",
+    "busiestDay": "Tue",
+    "busiestHour": 9,
+    "fridayAfternoonMerges": 61,
+    "afterHours": 87,
+    "weekend": 26,
+    "nightOwl": {
+      "login": "maya-codes",
+      "count": 24
+    }
+  },
+  "busiestDays": {
+    "team": {
+      "date": "2026-09-08",
+      "count": 8,
+      "authors": [
+        {
+          "login": "maya-codes",
+          "count": 3
+        },
+        {
+          "login": "ana-reviews",
+          "count": 1
+        },
+        {
+          "login": "devon-k",
+          "count": 1
+        },
+        {
+          "login": "jo-tests",
+          "count": 1
+        },
+        {
+          "login": "priya-ships",
+          "count": 1
+        }
+      ]
+    },
+    "person": {
+      "count": 4,
+      "holders": [
+        {
+          "login": "maya-codes",
+          "days": [
+            "2026-09-09"
+          ]
+        }
+      ]
+    }
+  },
+  "biggest": {
+    "repo": "acme/web",
+    "number": 1,
+    "title": "DEMO-109: Refactor user settings",
+    "url": "#",
+    "author": "priya-ships",
+    "additions": 2400,
+    "deletions": 0,
+    "changedFiles": 1,
+    "createdAt": "2026-09-25T08:03:00.000Z",
+    "mergedAt": "2026-09-25T12:02:52.195Z",
+    "durationMs": 14392195,
+    "tiedWith": 0
+  },
+  "smallest": {
+    "repo": "acme/api",
+    "number": 2,
+    "title": "DEMO-152: Tidy search index",
+    "url": "#",
+    "author": "maya-codes",
+    "additions": 1,
+    "deletions": 1,
+    "changedFiles": 1,
+    "createdAt": "2026-02-10T15:50:00.000Z",
+    "mergedAt": "2026-02-12T13:11:46.097Z",
+    "durationMs": 163306097,
+    "chars": 1,
+    "jointWith": []
+  },
+  "biggestCode": [
+    {
+      "repo": "acme/web",
+      "number": 81,
+      "title": "DEMO-125: Remove dashboard",
+      "url": "#",
+      "author": "leo-builds",
+      "additions": 391,
+      "deletions": 219,
+      "changedFiles": 7,
+      "createdAt": "2026-04-23T08:16:00.000Z",
+      "mergedAt": "2026-04-23T16:29:01.873Z",
+      "durationMs": 29581873,
+      "codeAdditions": 391,
+      "codeDeletions": 219,
+      "codeLines": 610,
+      "codeFiles": 7
+    },
+    {
+      "repo": "acme/web",
+      "number": 146,
+      "title": "DEMO-143: Tidy deploy pipeline",
+      "url": "#",
+      "author": "maya-codes",
+      "additions": 441,
+      "deletions": 245,
+      "changedFiles": 8,
+      "createdAt": "2026-03-17T10:53:00.000Z",
+      "mergedAt": "2026-03-17T17:15:46.894Z",
+      "durationMs": 22966894,
+      "codeAdditions": 394,
+      "codeDeletions": 207,
+      "codeLines": 601,
+      "codeFiles": 7
+    },
+    {
+      "repo": "acme/web",
+      "number": 167,
+      "title": "DEMO-115: Tidy error handling",
+      "url": "#",
+      "author": "jo-tests",
+      "additions": 455,
+      "deletions": 221,
+      "changedFiles": 8,
+      "createdAt": "2026-08-25T11:46:00.000Z",
+      "mergedAt": "2026-08-27T23:24:16.294Z",
+      "durationMs": 214696294,
+      "codeAdditions": 404,
+      "codeDeletions": 189,
+      "codeLines": 593,
+      "codeFiles": 7
+    },
+    {
+      "repo": "acme/web",
+      "number": 8,
+      "title": "DEMO-120: Refactor login page",
+      "url": "#",
+      "author": "maya-codes",
+      "additions": 431,
+      "deletions": 137,
+      "changedFiles": 7,
+      "createdAt": "2026-05-12T09:44:00.000Z",
+      "mergedAt": "2026-05-12T10:59:46.870Z",
+      "durationMs": 4546870,
+      "codeAdditions": 431,
+      "codeDeletions": 137,
+      "codeLines": 568,
+      "codeFiles": 7
+    }
+  ],
+  "longest": {
+    "repo": "acme/infra",
+    "number": 2,
+    "title": "DEMO-153: Tidy error handling",
+    "url": "#",
+    "author": "jo-tests",
+    "additions": 95,
+    "deletions": 29,
+    "changedFiles": 2,
+    "createdAt": "2026-05-13T12:37:00.000Z",
+    "mergedAt": "2026-06-12T12:37:00.000Z",
+    "durationMs": 2592000000
+  },
+  "shortest": {
+    "repo": "acme/web",
+    "number": 23,
+    "title": "DEMO-143: Tidy checkout flow",
+    "url": "#",
+    "author": "sam-the-dev",
+    "additions": 128,
+    "deletions": 85,
+    "changedFiles": 4,
+    "createdAt": "2026-03-17T18:13:00.000Z",
+    "mergedAt": "2026-03-17T18:23:00.000Z",
+    "durationMs": 600000
+  },
+  "topAuthors": [
+    {
+      "login": "maya-codes",
+      "count": 142
+    },
+    {
+      "login": "devon-k",
+      "count": 99
+    },
+    {
+      "login": "priya-ships",
+      "count": 85
+    },
+    {
+      "login": "sam-the-dev",
+      "count": 72
+    },
+    {
+      "login": "ana-reviews",
+      "count": 57
+    }
+  ],
+  "reviews": {
+    "total": 1882,
+    "botComments": 0,
+    "prsWithComments": 514,
+    "avgPerPr": 3.1366666666666667,
+    "topReviewers": [
+      {
+        "login": "priya-ships",
+        "count": 126
+      },
+      {
+        "login": "jo-tests",
+        "count": 121
+      },
+      {
+        "login": "ana-reviews",
+        "count": 120
+      },
+      {
+        "login": "maya-codes",
+        "count": 118
+      },
+      {
+        "login": "leo-builds",
+        "count": 116
+      }
+    ],
+    "topCommenters": [
+      {
+        "login": "priya-ships",
+        "count": 272
+      },
+      {
+        "login": "devon-k",
+        "count": 257
+      },
+      {
+        "login": "maya-codes",
+        "count": 254
+      },
+      {
+        "login": "jo-tests",
+        "count": 237
+      },
+      {
+        "login": "ana-reviews",
+        "count": 232
+      }
+    ],
+    "buddies": [
+      {
+        "reviewer": "jo-tests",
+        "author": "maya-codes",
+        "count": 38
+      },
+      {
+        "reviewer": "priya-ships",
+        "author": "maya-codes",
+        "count": 34
+      },
+      {
+        "reviewer": "ana-reviews",
+        "author": "maya-codes",
+        "count": 31
+      }
+    ],
+    "mostDiscussed": [
+      {
+        "repo": "acme/api",
+        "number": 46,
+        "title": "DEMO-116: Remove user settings",
+        "url": "#",
+        "author": "jo-tests",
+        "additions": 150,
+        "deletions": 117,
+        "changedFiles": 4,
+        "createdAt": "2026-09-08T11:44:00.000Z",
+        "mergedAt": "2026-09-08T18:30:30.673Z",
+        "durationMs": 24390673,
+        "comments": 27
+      },
+      {
+        "repo": "acme/web",
+        "number": 133,
+        "title": "Speed up API client",
+        "url": "#",
+        "author": "maya-codes",
+        "additions": 256,
+        "deletions": 156,
+        "changedFiles": 7,
+        "createdAt": "2026-06-03T09:48:00.000Z",
+        "mergedAt": "2026-06-03T16:39:14.696Z",
+        "durationMs": 24674696,
+        "comments": 26
+      },
+      {
+        "repo": "acme/infra",
+        "number": 31,
+        "title": "Remove dark mode",
+        "url": "#",
+        "author": "leo-builds",
+        "additions": 142,
+        "deletions": 51,
+        "changedFiles": 4,
+        "createdAt": "2026-09-12T14:05:00.000Z",
+        "mergedAt": "2026-09-12T15:26:18.702Z",
+        "durationMs": 4878702,
+        "comments": 25
+      }
+    ],
+    "flawless": [
+      {
+        "login": "devon-k",
+        "count": 21,
+        "of": 99
+      },
+      {
+        "login": "maya-codes",
+        "count": 20,
+        "of": 142
+      },
+      {
+        "login": "priya-ships",
+        "count": 12,
+        "of": 85
+      },
+      {
+        "login": "kit-ops",
+        "count": 9,
+        "of": 53
+      },
+      {
+        "login": "leo-builds",
+        "count": 9,
+        "of": 48
+      }
+    ],
+    "flawlessTotal": 86
+  },
+  "tickets": {
+    "prefix": "DEMO",
+    "distinct": 60,
+    "prsWithTicket": 419,
+    "top": [
+      {
+        "ticket": "DEMO-116",
+        "count": 15,
+        "prs": [
+          {
+            "repo": "acme/web",
+            "number": 183,
+            "title": "DEMO-116: Refactor API client",
+            "url": "#",
+            "author": "ana-reviews"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 28,
+            "title": "DEMO-116: Remove billing service",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/api",
+            "number": 24,
+            "title": "DEMO-116: Refactor dark mode",
+            "url": "#",
+            "author": "sam-the-dev"
+          },
+          {
+            "repo": "acme/api",
+            "number": 180,
+            "title": "DEMO-116: Update login page",
+            "url": "#",
+            "author": "leo-builds"
+          },
+          {
+            "repo": "acme/api",
+            "number": 13,
+            "title": "DEMO-116: Tidy user settings",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/web",
+            "number": 190,
+            "title": "DEMO-116: Refactor login page",
+            "url": "#",
+            "author": "leo-builds"
+          },
+          {
+            "repo": "acme/api",
+            "number": 64,
+            "title": "DEMO-116: Refactor billing service",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/api",
+            "number": 73,
+            "title": "DEMO-116: Add checkout flow",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 100,
+            "title": "DEMO-116: Fix search index",
+            "url": "#",
+            "author": "ana-reviews"
+          },
+          {
+            "repo": "acme/web",
+            "number": 300,
+            "title": "DEMO-116: Update search index",
+            "url": "#",
+            "author": "ana-reviews"
+          },
+          {
+            "repo": "acme/web",
+            "number": 151,
+            "title": "DEMO-116: Speed up user settings",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/web",
+            "number": 93,
+            "title": "DEMO-116: Fix dark mode",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/api",
+            "number": 46,
+            "title": "DEMO-116: Remove user settings",
+            "url": "#",
+            "author": "jo-tests"
+          },
+          {
+            "repo": "acme/web",
+            "number": 230,
+            "title": "DEMO-116: Tidy error handling",
+            "url": "#",
+            "author": "jo-tests"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 18,
+            "title": "DEMO-116: Speed up login page",
+            "url": "#",
+            "author": "devon-k"
+          }
+        ]
+      },
+      {
+        "ticket": "DEMO-133",
+        "count": 13,
+        "prs": [
+          {
+            "repo": "acme/web",
+            "number": 237,
+            "title": "DEMO-133: Fix login page",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/web",
+            "number": 149,
+            "title": "DEMO-133: Speed up dashboard",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/api",
+            "number": 121,
+            "title": "DEMO-133: Add search index",
+            "url": "#",
+            "author": "priya-ships"
+          },
+          {
+            "repo": "acme/web",
+            "number": 241,
+            "title": "DEMO-133: Fix login page",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 34,
+            "title": "DEMO-133: Fix dashboard",
+            "url": "#",
+            "author": "jo-tests"
+          },
+          {
+            "repo": "acme/web",
+            "number": 10,
+            "title": "DEMO-133: Speed up login page",
+            "url": "#",
+            "author": "jo-tests"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 33,
+            "title": "DEMO-133: Update deploy pipeline",
+            "url": "#",
+            "author": "priya-ships"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 29,
+            "title": "DEMO-133: Tidy dashboard",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/web",
+            "number": 111,
+            "title": "DEMO-133: Tidy API client",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/web",
+            "number": 47,
+            "title": "DEMO-133: Tidy dark mode",
+            "url": "#",
+            "author": "sam-the-dev"
+          },
+          {
+            "repo": "acme/web",
+            "number": 221,
+            "title": "DEMO-133: Update API client",
+            "url": "#",
+            "author": "priya-ships"
+          },
+          {
+            "repo": "acme/api",
+            "number": 186,
+            "title": "DEMO-133: Remove API client",
+            "url": "#",
+            "author": "sam-the-dev"
+          },
+          {
+            "repo": "acme/web",
+            "number": 165,
+            "title": "DEMO-133: Update dark mode",
+            "url": "#",
+            "author": "leo-builds"
+          }
+        ]
+      },
+      {
+        "ticket": "DEMO-112",
+        "count": 12,
+        "prs": [
+          {
+            "repo": "acme/infra",
+            "number": 39,
+            "title": "DEMO-112: Update dark mode",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/api",
+            "number": 49,
+            "title": "DEMO-112: Fix search index",
+            "url": "#",
+            "author": "ana-reviews"
+          },
+          {
+            "repo": "acme/web",
+            "number": 169,
+            "title": "DEMO-112: Remove user settings",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/api",
+            "number": 179,
+            "title": "DEMO-112: Refactor deploy pipeline",
+            "url": "#",
+            "author": "jo-tests"
+          },
+          {
+            "repo": "acme/web",
+            "number": 161,
+            "title": "DEMO-112: Fix deploy pipeline",
+            "url": "#",
+            "author": "ana-reviews"
+          },
+          {
+            "repo": "acme/web",
+            "number": 186,
+            "title": "DEMO-112: Update dashboard",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/web",
+            "number": 46,
+            "title": "DEMO-112: Update billing service",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/web",
+            "number": 31,
+            "title": "DEMO-112: Remove login page",
+            "url": "#",
+            "author": "kit-ops"
+          },
+          {
+            "repo": "acme/api",
+            "number": 81,
+            "title": "DEMO-112: Refactor dashboard",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 3,
+            "title": "DEMO-112: Fix deploy pipeline",
+            "url": "#",
+            "author": "jo-tests"
+          },
+          {
+            "repo": "acme/web",
+            "number": 90,
+            "title": "DEMO-112: Add deploy pipeline",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/api",
+            "number": 8,
+            "title": "DEMO-112: Add deploy pipeline",
+            "url": "#",
+            "author": "maya-codes"
+          }
+        ]
+      },
+      {
+        "ticket": "DEMO-122",
+        "count": 12,
+        "prs": [
+          {
+            "repo": "acme/infra",
+            "number": 68,
+            "title": "DEMO-122: Fix deploy pipeline",
+            "url": "#",
+            "author": "kit-ops"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 90,
+            "title": "DEMO-122: Refactor billing service",
+            "url": "#",
+            "author": "leo-builds"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 6,
+            "title": "DEMO-122: Tidy dark mode",
+            "url": "#",
+            "author": "devon-k"
+          },
+          {
+            "repo": "acme/api",
+            "number": 48,
+            "title": "DEMO-122: Update error handling",
+            "url": "#",
+            "author": "priya-ships"
+          },
+          {
+            "repo": "acme/web",
+            "number": 255,
+            "title": "DEMO-122: Remove login page",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 50,
+            "title": "DEMO-122: Fix user settings",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/web",
+            "number": 135,
+            "title": "DEMO-122: Tidy API client",
+            "url": "#",
+            "author": "ana-reviews"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 46,
+            "title": "DEMO-122: Update dashboard",
+            "url": "#",
+            "author": "ana-reviews"
+          },
+          {
+            "repo": "acme/web",
+            "number": 58,
+            "title": "DEMO-122: Tidy user settings",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/web",
+            "number": 14,
+            "title": "DEMO-122: Speed up dark mode",
+            "url": "#",
+            "author": "ana-reviews"
+          },
+          {
+            "repo": "acme/web",
+            "number": 243,
+            "title": "DEMO-122: Speed up dashboard",
+            "url": "#",
+            "author": "sam-the-dev"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 77,
+            "title": "DEMO-122: Tidy dashboard",
+            "url": "#",
+            "author": "kit-ops"
+          }
+        ]
+      },
+      {
+        "ticket": "DEMO-108",
+        "count": 11,
+        "prs": [
+          {
+            "repo": "acme/api",
+            "number": 164,
+            "title": "DEMO-108: Update user settings",
+            "url": "#",
+            "author": "sam-the-dev"
+          },
+          {
+            "repo": "acme/web",
+            "number": 210,
+            "title": "DEMO-108: Tidy deploy pipeline",
+            "url": "#",
+            "author": "sam-the-dev"
+          },
+          {
+            "repo": "acme/infra",
+            "number": 89,
+            "title": "DEMO-108: Refactor dashboard",
+            "url": "#",
+            "author": "ana-reviews"
+          },
+          {
+            "repo": "acme/web",
+            "number": 242,
+            "title": "DEMO-108: Fix error handling",
+            "url": "#",
+            "author": "sam-the-dev"
+          },
+          {
+            "repo": "acme/api",
+            "number": 82,
+            "title": "DEMO-108: Tidy billing service",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/api",
+            "number": 117,
+            "title": "DEMO-108: Remove user settings",
+            "url": "#",
+            "author": "priya-ships"
+          },
+          {
+            "repo": "acme/web",
+            "number": 177,
+            "title": "DEMO-108: Fix deploy pipeline",
+            "url": "#",
+            "author": "maya-codes"
+          },
+          {
+            "repo": "acme/api",
+            "number": 105,
+            "title": "DEMO-108: Speed up API client",
+            "url": "#",
+            "author": "priya-ships"
+          },
+          {
+            "repo": "acme/web",
+            "number": 245,
+            "title": "DEMO-108: Speed up dark mode",
+            "url": "#",
+            "author": "leo-builds"
+          },
+          {
+            "repo": "acme/web",
+            "number": 247,
+            "title": "DEMO-108: Update dark mode",
+            "url": "#",
+            "author": "priya-ships"
+          },
+          {
+            "repo": "acme/web",
+            "number": 69,
+            "title": "DEMO-108: Speed up deploy pipeline",
+            "url": "#",
+            "author": "sam-the-dev"
+          }
+        ]
+      }
+    ]
+  },
+  "titleWords": [
+    {
+      "word": "refactor",
+      "count": 98
+    },
+    {
+      "word": "speed",
+      "count": 85
+    },
+    {
+      "word": "checkout",
+      "count": 78
+    },
+    {
+      "word": "flow",
+      "count": 78
+    },
+    {
+      "word": "tidy",
+      "count": 78
+    },
+    {
+      "word": "api",
+      "count": 65
+    },
+    {
+      "word": "client",
+      "count": 65
+    },
+    {
+      "word": "dashboard",
+      "count": 65
+    },
+    {
+      "word": "billing",
+      "count": 62
+    },
+    {
+      "word": "service",
+      "count": 62
+    },
+    {
+      "word": "error",
+      "count": 59
+    },
+    {
+      "word": "handling",
+      "count": 59
+    },
+    {
+      "word": "login",
+      "count": 59
+    },
+    {
+      "word": "page",
+      "count": 59
+    },
+    {
+      "word": "deploy",
+      "count": 56
+    },
+    {
+      "word": "pipeline",
+      "count": 56
+    },
+    {
+      "word": "settings",
+      "count": 54
+    },
+    {
+      "word": "user",
+      "count": 54
+    },
+    {
+      "word": "dark",
+      "count": 53
+    },
+    {
+      "word": "mode",
+      "count": 53
+    },
+    {
+      "word": "index",
+      "count": 49
+    },
+    {
+      "word": "search",
+      "count": 49
+    }
+  ],
+  "files": {
+    "distinctFiles": 45,
+    "topByEdits": [
+      {
+        "repo": "acme/web",
+        "path": "src/pages/Dashboard.tsx",
+        "count": 97
+      },
+      {
+        "repo": "acme/web",
+        "path": "src/pages/Settings.tsx",
+        "count": 94
+      },
+      {
+        "repo": "acme/web",
+        "path": "test/checkout.test.tsx",
+        "count": 94
+      },
+      {
+        "repo": "acme/web",
+        "path": "src/pages/Checkout.tsx",
+        "count": 93
+      },
+      {
+        "repo": "acme/web",
+        "path": "src/routes.tsx",
+        "count": 93
+      }
+    ],
+    "topByLines": [
+      {
+        "repo": "acme/web",
+        "path": "src/i18n/en.json",
+        "additions": 5848,
+        "deletions": 1818,
+        "lines": 7666,
+        "edits": 84
+      },
+      {
+        "repo": "acme/web",
+        "path": "src/pages/Dashboard.tsx",
+        "additions": 4299,
+        "deletions": 1964,
+        "lines": 6263,
+        "edits": 97
+      },
+      {
+        "repo": "acme/web",
+        "path": "src/routes.tsx",
+        "additions": 4180,
+        "deletions": 2063,
+        "lines": 6243,
+        "edits": 93
+      },
+      {
+        "repo": "acme/web",
+        "path": "src/pages/Checkout.tsx",
+        "additions": 3985,
+        "deletions": 2064,
+        "lines": 6049,
+        "edits": 93
+      },
+      {
+        "repo": "acme/web",
+        "path": "test/checkout.test.tsx",
+        "additions": 4051,
+        "deletions": 1982,
+        "lines": 6033,
+        "edits": 94
+      }
+    ],
+    "topCodeByLines": [
+      {
+        "repo": "acme/web",
+        "path": "src/pages/Dashboard.tsx",
+        "additions": 4299,
+        "deletions": 1964,
+        "lines": 6263,
+        "edits": 97
+      },
+      {
+        "repo": "acme/web",
+        "path": "src/routes.tsx",
+        "additions": 4180,
+        "deletions": 2063,
+        "lines": 6243,
+        "edits": 93
+      },
+      {
+        "repo": "acme/web",
+        "path": "src/pages/Checkout.tsx",
+        "additions": 3985,
+        "deletions": 2064,
+        "lines": 6049,
+        "edits": 93
+      },
+      {
+        "repo": "acme/web",
+        "path": "test/checkout.test.tsx",
+        "additions": 4051,
+        "deletions": 1982,
+        "lines": 6033,
+        "edits": 94
+      },
+      {
+        "repo": "acme/web",
+        "path": "src/components/ThemeToggle.tsx",
+        "additions": 3699,
+        "deletions": 1942,
+        "lines": 5641,
+        "edits": 91
+      }
+    ]
+  },
+  "newcomers": [
+    {
+      "login": "jo-tests",
+      "firstPr": {
+        "repo": "acme/api",
+        "number": 95,
+        "title": "DEMO-117: Fix error handling",
+        "url": "#",
+        "author": "jo-tests",
+        "additions": 172,
+        "deletions": 56,
+        "changedFiles": 4,
+        "createdAt": "2026-01-01T17:56:00.000Z",
+        "mergedAt": "2026-01-01T21:26:31.333Z",
+        "durationMs": 12631333
+      }
+    },
+    {
+      "login": "ana-reviews",
+      "firstPr": {
+        "repo": "acme/api",
+        "number": 49,
+        "title": "DEMO-112: Fix search index",
+        "url": "#",
+        "author": "ana-reviews",
+        "additions": 148,
+        "deletions": 47,
+        "changedFiles": 3,
+        "createdAt": "2026-01-09T09:40:00.000Z",
+        "mergedAt": "2026-01-09T13:46:49.163Z",
+        "durationMs": 14809163
+      }
+    },
+    {
+      "login": "kit-ops",
+      "firstPr": {
+        "repo": "acme/infra",
+        "number": 68,
+        "title": "DEMO-122: Fix deploy pipeline",
+        "url": "#",
+        "author": "kit-ops",
+        "additions": 103,
+        "deletions": 109,
+        "changedFiles": 4,
+        "createdAt": "2026-01-19T09:34:00.000Z",
+        "mergedAt": "2026-01-19T19:22:57.630Z",
+        "durationMs": 35337630
+      }
+    }
+  ],
+  "bots": {
+    "prs": 20,
+    "top": [
+      {
+        "login": "dependabot[bot]",
+        "count": 20
+      }
+    ],
+    "reviewComments": 0
+  }
+}

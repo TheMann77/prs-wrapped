@@ -454,6 +454,29 @@ test('checkout writes and cleans only the requested tracked output and never for
   assert.deepEqual(git.publicationWraps(localGit('rev-parse', 'HEAD').trim()), [output, { id: migrated.slice(0, -5), stats: {} }]);
 });
 
+test('only the exact tracked demo blob is exempt from publication provenance checks', async (t) => {
+  const { createWrapCheckout } = await load();
+  const cwd = resolve(`processor-test-${randomUUID()}`);
+  const path = join(cwd, 'data', 'wraps', 'demo.json');
+  mkdirSync(join(cwd, 'data', 'wraps'), { recursive: true });
+  t.after(() => rmSync(cwd, { force: true, recursive: true }));
+  const localGit = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  localGit('init', '-q', '-b', 'main');
+  localGit('config', 'user.name', 'Fixture');
+  localGit('config', 'user.email', 'fixture@example.com');
+  localGit('config', 'core.autocrlf', 'true');
+  const demo = readFileSync(new URL('../data/wraps/demo.json', import.meta.url), 'utf8').replace(/\r?\n/g, '\r\n');
+  const commitDemo = (content) => {
+    writeFileSync(path, content);
+    localGit('add', '--', 'data/wraps/demo.json');
+    localGit('commit', '-qm', 'Demo fixture');
+    return localGit('rev-parse', 'HEAD').trim();
+  };
+  const git = createWrapCheckout(cwd, localGit);
+  assert.deepEqual(git.publicationWraps(commitDemo(demo)), []);
+  assert.throws(() => git.publicationWraps(commitDemo(`${demo} `)), /Invalid wrap id/i);
+});
+
 test('keeps hard bounds separate from rate deferral and safely handles Pages permissions', async () => {
   const { runRequests } = await load();
   const f = fixture({ open: [issue(1, 'Too Big')], count: () => { throw new TooBigError('RAW-ERROR'); } });
