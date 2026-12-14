@@ -4,14 +4,27 @@ const TZ = 'Europe/London';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export const TICKET_RE = /PDJB[-_ ]?(\d+)/gi;
-
-export const STOP_WORDS = new Set(`a an and are as at be but by for from has have in into is it its of on or so that the this to was were will with
+export const STOP_WORDS = new Set(`a an and are as at be but by for from has have in into is it its of on or so that the this to was were will with none
   when where which who why how not no yes up down out over under can could should would than then there these those we you your our i me my
   pdjb prsd via vs per also only just all any some new add adds added adding update updates updated updating fix fixes fixed fixing remove removes removed removing
   use uses using make makes made change changes changed feat chore wip bump merge revert part`.split(/\s+/).filter(Boolean));
 
-export const isBot = (author) => !author || author.__typename === 'Bot' || /\[bot\]$|^dependabot|^renovate/i.test(author.login);
+const PREFIX_RE = /\b([A-Za-z][A-Za-z0-9]{1,9}?)[-_ ]?(\d{1,6})\b/g;
+const NOT_TICKETS = new Set('HTTP HTTPS UTF ISO SHA PR CVE ES TLS SSL IPV OAUTH MD H V JDK JAVA NODE PY PYTHON GO RFC RELEASE SPRINT PHASE VERSION STEP PART ISSUE'.split(' '));
+const COMMON_WORDS = new Set([...STOP_WORDS].filter((word) => word !== 'pdjb' && word !== 'prsd'));
+const notTicket = (prefix) => NOT_TICKETS.has(prefix) || COMMON_WORDS.has(prefix.toLowerCase()) || /^[A-Z]\d+$/.test(prefix);
+const ticketRe = (prefix, includeNone = false) => new RegExp(`\\b${prefix}[-_ ]?(\\d{1,6}${includeNone ? '|none' : ''})\\b`, 'gi');
+
+/** Count each prefix once per PR; the winner must occur in at least five PRs and 10% of the cohort. */
+export function detectTicketPrefix(prs) {
+  const counts = countBy(prs, (pr) => [...new Set(
+    [...pr.title.matchAll(PREFIX_RE)].map((match) => match[1].toUpperCase()).filter((prefix) => !notTicket(prefix)),
+  )]);
+  const [best] = rank(counts, 1);
+  return best && best.count >= 5 && best.count * 10 >= prs.length ? best.key : null;
+}
+
+export const isBot = (author) => !author || author.isBot === true || /\[bot\]$|^dependabot|^renovate/i.test(author.login);
 
 export function localParts(iso) {
   const parts = Object.fromEntries(
@@ -20,8 +33,6 @@ export function localParts(iso) {
   );
   return { weekday: WEEKDAYS.indexOf(parts.weekday), hour: Number(parts.hour), month: Number(parts.month) - 1 };
 }
-
-const repoShort = (repo) => repo.split('/')[1];
 
 /** YYYY-MM-DD in the local timezone. */
 export const localDate = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
@@ -36,12 +47,11 @@ export function flatten(rawByRepo) {
 
 export function summarise(pr, extra = {}) {
   return {
-    repo: repoShort(pr.repo),
+    repo: pr.repo,
     number: pr.number,
     title: pr.title,
     url: pr.url,
     author: pr.author?.login ?? 'ghost',
-    avatar: pr.author?.avatarUrl ?? null,
     additions: pr.additions,
     deletions: pr.deletions,
     changedFiles: pr.changedFiles,
@@ -54,6 +64,8 @@ export function summarise(pr, extra = {}) {
 
 export const duration = (pr) => new Date(pr.mergedAt) - new Date(pr.createdAt);
 export const lines = (pr) => pr.additions + pr.deletions;
+
+const byCreated = (a, b) => a.createdAt.localeCompare(b.createdAt) || a.repo.localeCompare(b.repo) || a.number - b.number;
 
 function countBy(items, keyFn) {
   const map = new Map();
@@ -120,17 +132,40 @@ export function charChange(diff) {
  * between them), so a PR of L lines changes at least ceil(L/2) characters: we only fetch diffs that could still win.
  */
 export async function smallestByChars(prs, diffChars) {
-  const pool = prs.filter((p) => lines(p) > 0).sort((a, b) => lines(a) - lines(b) || a.createdAt.localeCompare(b.createdAt));
+  const pool = prs.filter((p) => lines(p) > 0).sort((a, b) => lines(a) - lines(b) || byCreated(a, b));
   let best = Infinity;
-  const scored = [];
+  let winners = [];
   for (const pr of pool) {
     if (Math.ceil(lines(pr) / 2) > best) break;
     const chars = await diffChars(pr.repo, pr.number);
-    scored.push({ pr, chars });
-    best = Math.min(best, chars);
+    // Later candidates have equal or higher lower bounds, so this unknown could still win or tie.
+    if (!Number.isFinite(chars)) return { pr: null };
+    if (chars < best) {
+      best = chars;
+      winners = [pr];
+    } else if (chars === best) winners.push(pr);
   }
-  const winners = scored.filter((x) => x.chars === best);
-  return winners.length ? { pr: winners[0].pr, chars: best, joint: winners.slice(1).map((x) => x.pr) } : { pr: null };
+  return winners.length ? { pr: winners[0], chars: best, joint: winners.slice(1) } : { pr: null };
+}
+
+async function biggestByLines(prs, diffChars) {
+  const candidates = extremeCandidates(prs, 'max').sort(byCreated);
+  if (!candidates.length) return null;
+  const tiedWith = candidates.length - 1;
+  if (!tiedWith) return summarise(candidates[0], { tiedWith });
+
+  const measured = [];
+  for (const pr of candidates) {
+    const chars = await diffChars(pr.repo, pr.number);
+    if (!Number.isFinite(chars)) {
+      return { tieUnresolved: true, lines: lines(pr), tiedWith, jointWith: candidates.map((p) => summarise(p)) };
+    }
+    measured.push({ pr, chars });
+  }
+  measured.sort((a, b) => b.chars - a.chars || byCreated(a.pr, b.pr));
+  const [{ pr, chars }, ...rest] = measured;
+  const jointWith = rest.filter((p) => p.chars === chars).map((p) => summarise(p.pr));
+  return summarise(pr, { chars, tiedWith, ...(jointWith.length ? { jointWith } : {}) });
 }
 
 export function reviewStats(prs) {
@@ -157,7 +192,7 @@ export function reviewStats(prs) {
       const pair = `${login}→${pr.author.login}`;
       if (!buddies.has(pair)) buddies.set(pair, new Set());
       buddies.get(pair).add(key);
-      commenters.set(login, (commenters.get(login) ?? 0) + r.comments.totalCount);
+      if (r.comments.totalCount > 0) commenters.set(login, (commenters.get(login) ?? 0) + r.comments.totalCount);
       prComments += r.comments.totalCount;
     }
     total += prComments;
@@ -170,11 +205,11 @@ export function reviewStats(prs) {
   }
   const sizes = (m) => new Map([...m].map(([k, v]) => [k, v.size]));
   perPr.sort((a, b) => b.comments - a.comments || a.pr.number - b.pr.number);
-  const reviewed = perPr.filter((p) => p.comments > 0).length;
+  const discussed = perPr.filter((p) => p.comments > 0);
   return {
     total,
     botComments,
-    prsWithComments: reviewed,
+    prsWithComments: discussed.length,
     avgPerPr: prs.length ? total / prs.length : 0,
     topReviewers: rank(sizes(reviewers), 5, 'count', 'login'),
     topCommenters: rank(commenters, 5, 'count', 'login'),
@@ -182,17 +217,21 @@ export function reviewStats(prs) {
       const [reviewer, author] = pair.split('→');
       return { reviewer, author, count };
     }),
-    mostDiscussed: perPr.slice(0, 3).map(({ pr, comments }) => summarise(pr, { comments })),
+    mostDiscussed: discussed.slice(0, 3).map(({ pr, comments }) => summarise(pr, { comments })),
     // Reviewed by at least one human, with zero human review comments.
     flawless: rank(flawless, 5, 'count', 'login').map((x) => ({ ...x, of: authored.get(x.login) })),
     flawlessTotal: [...flawless.values()].reduce((a, b) => a + b, 0),
   };
 }
 
-export function ticketStats(prs) {
+export function ticketStats(prs, prefix) {
+  if (!prefix) return { prefix: null, distinct: 0, prsWithTicket: 0, top: [] };
+  const re = ticketRe(prefix);
   const tickets = new Map();
+  let prsWithTicket = 0;
   for (const pr of prs) {
-    const ids = new Set([...pr.title.matchAll(TICKET_RE)].map((m) => `PDJB-${m[1]}`));
+    const ids = new Set([...pr.title.matchAll(re)].map((m) => `${prefix}-${m[1]}`));
+    if (ids.size) prsWithTicket++;
     for (const id of ids) {
       if (!tickets.has(id)) tickets.set(id, []);
       tickets.get(id).push(pr);
@@ -200,23 +239,27 @@ export function ticketStats(prs) {
   }
   const sorted = [...tickets.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   return {
+    prefix,
     distinct: tickets.size,
-    prsWithTicket: prs.filter((p) => new RegExp(TICKET_RE.source, 'i').test(p.title)).length,
+    prsWithTicket,
     top: sorted.slice(0, 5).map(([ticket, list]) => ({
       ticket,
       count: list.length,
-      prs: list.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((p) => ({ repo: repoShort(p.repo), number: p.number, title: p.title, url: p.url, author: p.author?.login })),
+      prs: list.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((p) => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author?.login })),
     })),
   };
 }
 
-export function titleWords(prs, n = 40) {
-  const tokenised = prs.map((pr) => pr.title
-    .replace(/(PDJB|PRSD)[-_ ]?(\d+|none)/gi, ' ')
-    .toLowerCase()
-    .replace(/[`'"’]/g, '')
-    .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 2 && !STOP_WORDS.has(w) && !/^\d+$/.test(w)));
+export function titleWords(prs, prefix, n = 40) {
+  const re = prefix && ticketRe(prefix, true);
+  const tokenised = prs.map((pr) => {
+    let title = pr.title.replace(/\b(?:[a-z][a-z0-9]{1,9}[-_]none|no[-_ ]+ticket)\b/gi, ' ');
+    if (re) title = title.replace(re, ' ');
+    return title.toLowerCase()
+      .replace(/[`'"’]/g, '')
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2 && !STOP_WORDS.has(w) && !/^\d+$/.test(w));
+  });
   const vocab = new Set(tokenised.flat());
   const singular = (w) => (/[^s]s$/.test(w) && vocab.has(w.slice(0, -1)) ? w.slice(0, -1) : w);
   const counts = countBy(tokenised, (words) => [...new Set(words.map(singular))]);
@@ -231,7 +274,7 @@ export function fileStats(prs) {
   const churn = new Map();
   for (const pr of prs) {
     for (const f of pr.files) {
-      const key = `${repoShort(pr.repo)}:${f.path}`;
+      const key = `${pr.repo}:${f.path}`;
       edits.set(key, (edits.get(key) ?? 0) + 1);
       const c = churn.get(key) ?? { additions: 0, deletions: 0 };
       c.additions += f.additions;
@@ -334,9 +377,9 @@ export function rhythm(prs) {
     monthly: monthly.map((count, i) => ({ month: MONTHS[i], count })),
     weekday: weekday.map((count, i) => ({ day: WEEKDAYS[i], count })),
     hours,
-    busiestMonth: MONTHS[busiestMonth],
-    busiestDay: WEEKDAYS[busiestDay],
-    busiestHour,
+    busiestMonth: prs.length ? MONTHS[busiestMonth] : null,
+    busiestDay: prs.length ? WEEKDAYS[busiestDay] : null,
+    busiestHour: prs.length ? busiestHour : null,
     fridayAfternoonMerges: fridayMerges,
     afterHours,
     weekend,
@@ -351,41 +394,42 @@ function median(values) {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-export function newcomers(rawByRepo, humanPrs) {
+export function newcomers(veterans, humanPrs) {
+  if (veterans === null) return null;
   const firstPr = new Map();
   for (const pr of [...humanPrs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     if (!firstPr.has(pr.author.login)) firstPr.set(pr.author.login, pr);
   }
-  const veteranAnywhere = new Set(Object.values(rawByRepo).flatMap((r) => r.veterans ?? []));
+  const vets = new Set(veterans);
   return [...firstPr.entries()]
-    .filter(([login]) => !veteranAnywhere.has(login))
-    .map(([login, pr]) => ({ login, avatar: pr.author.avatarUrl, firstPr: summarise(pr) }));
+    .filter(([login]) => !vets.has(login))
+    .map(([login, pr]) => ({ login, firstPr: summarise(pr) }));
 }
 
 /**
- * Compute every stat. `diffChars(repo, number)` returns characters changed; used only to break ties.
+ * `diffChars(repo, number)` returns a measured character count or null for an unavailable/incomplete diff.
+ * An unresolved `biggest` has exact `lines` and line leaders in `jointWith`, with no top-level PR or `chars`.
  */
-export async function computeAll(rawByRepo, { year, diffChars }) {
+export async function computeAll(rawByRepo, { year, name, provider = 'github', diffChars, veterans = [] }) {
   const all = flatten(rawByRepo);
   const human = all.filter((p) => !isBot(p.author));
   const bots = all.filter((p) => isBot(p.author));
+  const prefix = detectTicketPrefix(human);
 
-  async function breakTie(candidates, pick) {
-    if (candidates.length <= 1) return { pr: candidates[0], tieBroken: false, tiedWith: 0 };
-    const withChars = [];
-    for (const pr of candidates) withChars.push({ pr, chars: await diffChars(pr.repo, pr.number) });
-    withChars.sort((a, b) => (pick === 'max' ? b.chars - a.chars : a.chars - b.chars) || a.pr.createdAt.localeCompare(b.pr.createdAt));
-    return { pr: withChars[0].pr, chars: withChars[0].chars, tieBroken: true, tiedWith: candidates.length - 1 };
-  }
-
-  const biggest = await breakTie(extremeCandidates(human, 'max'), 'max');
-  const smallest = await smallestByChars(human, diffChars);
+  const measurements = new Map();
+  const measure = async (repo, number) => {
+    const key = `${repo}#${number}`;
+    if (!measurements.has(key)) measurements.set(key, await diffChars(repo, number));
+    return measurements.get(key);
+  };
+  const biggest = await biggestByLines(human, measure);
+  const smallest = await smallestByChars(human, measure);
   const byDuration = [...human].sort((a, b) => duration(a) - duration(b));
 
   const repos = {};
   for (const repo of Object.keys(rawByRepo)) {
     const list = human.filter((p) => p.repo === repo);
-    repos[repoShort(repo)] = {
+    repos[repo] = {
       prs: list.length,
       additions: list.reduce((s, p) => s + p.additions, 0),
       deletions: list.reduce((s, p) => s + p.deletions, 0),
@@ -395,11 +439,12 @@ export async function computeAll(rawByRepo, { year, diffChars }) {
   }
 
   const reviews = reviewStats(human);
+  const generatedAt = new Date().toISOString();
 
   return {
     year,
-    generatedAt: new Date().toISOString(),
-    repos: Object.keys(rawByRepo),
+    generatedAt,
+    meta: { name, repos: Object.keys(rawByRepo), year, generatedAt, provider },
     totals: {
       prs: human.length,
       allPrs: all.length,
@@ -411,17 +456,17 @@ export async function computeAll(rawByRepo, { year, diffChars }) {
     byRepo: repos,
     rhythm: rhythm(human),
     busiestDays: busiestDays(human),
-    biggest: biggest.pr && summarise(biggest.pr, { chars: biggest.chars, tiedWith: biggest.tiedWith }),
-    smallest: smallest.pr && summarise(smallest.pr, { chars: smallest.chars, jointWith: smallest.joint.map((p) => summarise(p)) }),
+    biggest,
+    smallest: smallest.pr ? summarise(smallest.pr, { chars: smallest.chars, jointWith: smallest.joint.map((p) => summarise(p)) }) : null,
     biggestCode: biggestCodePrs(human),
     longest: byDuration.length ? summarise(byDuration.at(-1)) : null,
     shortest: byDuration.length ? summarise(byDuration[0]) : null,
     topAuthors: rank(countBy(human, (p) => p.author.login), 5, 'count', 'login'),
     reviews,
-    tickets: ticketStats(human),
-    titleWords: titleWords(human),
+    tickets: ticketStats(human, prefix),
+    titleWords: titleWords(human, prefix),
     files: fileStats(human),
-    newcomers: newcomers(rawByRepo, human),
+    newcomers: newcomers(veterans, human),
     bots: {
       prs: bots.length,
       top: rank(countBy(bots, (p) => p.author?.login ?? 'ghost'), 3, 'count', 'login'),

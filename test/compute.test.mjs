@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeAll, ticketStats, titleWords, reviewStats, fileStats, isBot, charChange, busiestDays } from '../scripts/compute.mjs';
+import { computeAll, detectTicketPrefix, ticketStats, titleWords, reviewStats, fileStats, isBot, charChange, busiestDays } from '../scripts/compute.mjs';
 
 let n = 0;
-const human = (login) => ({ login, __typename: 'User' });
+const human = (login) => ({ login, isBot: false });
 const pr = (over = {}) => ({
   number: ++n,
   title: 'Something',
@@ -27,7 +27,7 @@ test('ties on line count are broken by characters changed', async () => {
   const big = pr({ additions: 50, deletions: 50 });
   const zero = pr({ additions: 0, deletions: 0 });
   const chars = { [a.number]: 40, [b.number]: 3 };
-  const stats = await computeAll({ 'org/repo': { prs: [a, b, big, zero], veterans: [] } }, { year: 2026, diffChars: async (_r, num) => chars[num] });
+  const stats = await computeAll({ 'org/repo': { prs: [a, b, big, zero] } }, { name: 'Test', year: 2026, diffChars: async (_r, num) => chars[num], veterans: [] });
   assert.equal(stats.smallest.number, b.number);
   assert.deepEqual(stats.smallest.jointWith, []);
   assert.equal(stats.biggest.number, big.number);
@@ -40,9 +40,11 @@ test('smallest PR is the fewest characters changed, with joint winners', async (
   const large = pr({ additions: 10 });
   const chars = { [oneLine.number]: 20, [tweak.number]: 1, [twin.number]: 1 };
   const fetched = [];
-  const stats = await computeAll({ 'org/repo': { prs: [large, twin, oneLine, tweak], veterans: [] } }, {
+  const stats = await computeAll({ 'org/repo': { prs: [large, twin, oneLine, tweak] } }, {
+    name: 'Test',
     year: 2026,
     diffChars: async (_r, num) => { fetched.push(num); return chars[num]; },
+    veterans: [],
   });
   assert.equal(stats.smallest.number, tweak.number);
   assert.equal(stats.smallest.chars, 1);
@@ -63,7 +65,7 @@ test('biggest code PRs count only source-code lines', async () => {
   const words = pr({ additions: 5000, files: [{ path: 'words.txt', additions: 5000, deletions: 0 }, { path: 'A.kt', additions: 2, deletions: 0 }] });
   const code = pr({ additions: 30, deletions: 10, files: [{ path: 'src/B.kt', additions: 20, deletions: 10 }, { path: 'app.ts', additions: 10, deletions: 0 }] });
   const docs = pr({ additions: 100, files: [{ path: 'README.md', additions: 100, deletions: 0 }] });
-  const stats = await computeAll({ 'org/repo': { prs: [words, code, docs], veterans: [] } }, { year: 2026, diffChars: async () => 0 });
+  const stats = await computeAll({ 'org/repo': { prs: [words, code, docs] } }, { name: 'Test', year: 2026, diffChars: async () => 100, veterans: [] });
   assert.equal(stats.biggest.number, words.number);
   assert.deepEqual(stats.biggestCode.map((p) => [p.number, p.codeLines, p.codeFiles]), [[code.number, 40, 2], [words.number, 2, 1]]);
 });
@@ -71,7 +73,7 @@ test('biggest code PRs count only source-code lines', async () => {
 test('review stats ignore the PR author, bots and pending reviews', () => {
   const p = pr({
     author: human('alice'),
-    reviews: [review('alice', 9), review('bob', 2), review('bob', 1), review('carol', 4, 'PENDING'), { author: { login: 'copilot', __typename: 'Bot' }, state: 'COMMENTED', comments: { totalCount: 7 } }],
+    reviews: [review('alice', 9), review('bob', 2), review('bob', 1), review('carol', 4, 'PENDING'), { author: { login: 'copilot', isBot: true }, state: 'COMMENTED', comments: { totalCount: 7 } }],
   });
   const s = reviewStats([p, pr({ author: human('dave'), reviews: [review('bob', 0, 'APPROVED')] })]);
   assert.equal(s.total, 3);
@@ -82,7 +84,7 @@ test('review stats ignore the PR author, bots and pending reviews', () => {
 });
 
 test('flawless PRs were reviewed by a human but got no human review comments', () => {
-  const bot = { author: { login: 'copilot', __typename: 'Bot' }, state: 'COMMENTED', comments: { totalCount: 3 } };
+  const bot = { author: { login: 'copilot', isBot: true }, state: 'COMMENTED', comments: { totalCount: 3 } };
   const s = reviewStats([
     pr({ author: human('erin'), reviews: [review('bob', 0, 'APPROVED'), bot, review('erin', 2)] }),
     pr({ author: human('erin'), reviews: [review('bob', 0, 'APPROVED')] }),
@@ -117,20 +119,20 @@ test('busiest days use London dates for the team and for one person', () => {
 });
 
 test('tickets are counted once per PR across title formats', () => {
-  const s = ticketStats([pr({ title: 'PDJB-12: thing' }), pr({ title: 'pdjb 12 more (PDJB-12)' }), pr({ title: 'PDJB-7 other' })]);
+  const s = ticketStats([pr({ title: 'PDJB-12: thing' }), pr({ title: 'pdjb 12 more (PDJB-12)' }), pr({ title: 'PDJB-7 other' })], 'PDJB');
   assert.equal(s.top[0].ticket, 'PDJB-12');
   assert.equal(s.top[0].count, 2);
   assert.equal(s.distinct, 2);
 });
 
 test('title words count distinct titles and drop stop words and ticket ids', () => {
-  const words = titleWords([pr({ title: 'PDJB-1 Landlord landlord dashboard' }), pr({ title: 'Fix the landlord page' })]);
+  const words = titleWords([pr({ title: 'PDJB-1 Landlord landlord dashboard' }), pr({ title: 'Fix the landlord page' })], 'PDJB');
   assert.deepEqual(words[0], { word: 'landlord', count: 2 });
   assert.ok(!words.some((w) => ['the', 'fix', 'pdjb'].includes(w.word)));
 });
 
 test('title words merge plurals and ignore PDJB-NONE and commit prefixes', () => {
-  const words = titleWords([pr({ title: 'PDJB-NONE: feat: landlords page' }), pr({ title: 'PDJB-2: landlord status' })]);
+  const words = titleWords([pr({ title: 'PDJB-NONE: feat: landlords page' }), pr({ title: 'PDJB-2: landlord status' })], 'PDJB');
   assert.deepEqual(words[0], { word: 'landlord', count: 2 });
   assert.ok(words.some((w) => w.word === 'status'));
   assert.ok(!words.some((w) => ['none', 'feat', 'landlords'].includes(w.word)));
@@ -141,7 +143,7 @@ test('file stats exclude lock files', () => {
     pr({ files: [{ path: 'package-lock.json', additions: 900, deletions: 900 }, { path: 'src/A.kt', additions: 5, deletions: 1 }] }),
     pr({ files: [{ path: 'src/A.kt', additions: 1, deletions: 1 }] }),
   ]);
-  assert.deepEqual(s.topByEdits[0], { repo: 'repo', path: 'src/A.kt', count: 2 });
+  assert.deepEqual(s.topByEdits[0], { repo: 'org/repo', path: 'src/A.kt', count: 2 });
   assert.equal(s.topByLines[0].lines, 8);
 });
 
@@ -154,7 +156,151 @@ test('code-only churn ranking skips non-code files', () => {
 });
 
 test('bot detection', () => {
-  assert.ok(isBot({ login: 'dependabot', __typename: 'Bot' }));
-  assert.ok(isBot({ login: 'renovate[bot]', __typename: 'User' }));
+  assert.ok(isBot({ login: 'x', isBot: true }));
+  assert.ok(isBot({ login: 'renovate[bot]', isBot: false }));
   assert.ok(!isBot(human('alice')));
+});
+
+test('ticket detection counts each prefix once per PR and resolves ties deterministically', () => {
+  const detect = (titles) => detectTicketPrefix(titles.map((title) => pr({ title })));
+  const titles = ['ZED-1 ZED-2 ZED-3 [ABC-1]', 'ZED-4 abc 2', 'ZED-5 ABC_3', 'ZED-6 ABC4', 'ZED-7 ABC-5'];
+  assert.equal(detect(titles), 'ABC');
+  assert.equal(detect([...titles].reverse()), 'ABC');
+  assert.equal(detect([...titles.slice(0, 4), 'plain']), null);
+});
+
+test('ticket detection needs five PRs and ten percent of the cohort, excluding tech and version tokens', () => {
+  const detect = (titles) => detectTicketPrefix(titles.map((title) => pr({ title })));
+  const tech = 'CVE-1 RFC-1 UTF-8 HTTP-2 IPv6 JDK-20 NODE-20 [v3-1-test] Bump tool to 1.2';
+  const tagged = Array.from({ length: 5 }, (_, i) => `${tech} PDJB-${i}`);
+  assert.equal(detect(Array(5).fill(tech)), null);
+  assert.equal(detect([...tagged, ...Array(45).fill(tech)]), 'PDJB');
+  assert.equal(detect([...tagged, ...Array(46).fill(tech)]), null);
+});
+
+test('ticket stats keep canonical PR refs and match only the selected prefix', () => {
+  const a = pr({ title: '[SHIP_7] SHIP7 and SHIP-27', repo: 'org/api' });
+  const b = pr({ title: 'ship 7', repo: 'other/api' });
+  const s = ticketStats([a, b, pr({ title: 'airship-7 OPS-7' })], 'SHIP');
+  assert.deepEqual([s.prefix, s.distinct, s.prsWithTicket], ['SHIP', 2, 2]);
+  assert.deepEqual([s.top[0].ticket, s.top[0].count], ['SHIP-7', 2]);
+  assert.deepEqual(s.top[0].prs.map((item) => item.repo), ['org/api', 'other/api']);
+  assert.deepEqual(ticketStats([a], null), { prefix: null, distinct: 0, prsWithTicket: 0, top: [] });
+});
+
+test('title words omit detected ticket tokens and no-ticket markers without deleting ordinary words', () => {
+  const words = (title, prefix) => titleWords([pr({ title })], prefix).map((w) => w.word);
+  assert.deepEqual(words('PRSD-NONE: landlord page', null), ['landlord', 'page']);
+  assert.deepEqual(words('[SHIP7] [ship none] [NO-TICKET] Update the shipment route', 'SHIP'), ['route', 'shipment']);
+});
+
+test('computeAll keeps same-basename repos separate in metadata and PR and file stats', async () => {
+  const a = pr({ repo: 'wrong/input', author: { ...human('alice'), avatarUrl: 'ignored' }, files: [{ path: 'src/A.kt', additions: 1, deletions: 0 }] });
+  const b = pr({ additions: 2, files: [{ path: 'src/A.kt', additions: 2, deletions: 0 }] });
+  const s = await computeAll({ 'org/api': { prs: [a] }, 'other/api': { prs: [b] } }, {
+    name: 'Tiny', year: 2026, diffChars: async (repo) => repo === 'org/api' ? 1 : 2, veterans: null,
+  });
+  assert.deepEqual(s.meta, { name: 'Tiny', repos: ['org/api', 'other/api'], year: 2026, generatedAt: s.generatedAt, provider: 'github' });
+  assert.equal(s.year, 2026);
+  assert.ok(!Object.hasOwn(s, 'repos'));
+  assert.deepEqual(Object.keys(s.byRepo), ['org/api', 'other/api']);
+  assert.equal(s.smallest.repo, 'org/api');
+  assert.equal(s.biggest.repo, 'other/api');
+  assert.ok(!Object.hasOwn(s.smallest, 'avatar'));
+  assert.deepEqual(s.files.topByLines.map((item) => item.repo), ['other/api', 'org/api']);
+  assert.equal(s.newcomers, null);
+});
+
+test('newcomers excludes cohort-wide veterans and reports each person’s first PR without avatars', async () => {
+  const first = pr({ createdAt: '2026-03-01T10:00:00Z' });
+  const later = pr();
+  const veteran = pr({ author: human('bob') });
+  const s = await computeAll({ 'org/api': { prs: [later, veteran] }, 'other/api': { prs: [first] } }, {
+    name: 'Team', year: 2026, provider: 'example', diffChars: async () => 1, veterans: ['bob'],
+  });
+  assert.equal(s.meta?.provider, 'example');
+  assert.deepEqual(s.newcomers.map(({ login, firstPr, ...rest }) => [login, firstPr.number, firstPr.repo, rest]), [
+    ['alice', first.number, 'other/api', {}],
+  ]);
+});
+
+test('empty human cohorts do not fabricate winners', async () => {
+  const bot = pr({ author: { login: 'helper', isBot: true } });
+  const s = await computeAll({ 'org/repo': { prs: [bot] } }, {
+    name: 'Empty', year: 2026, diffChars: () => assert.fail('No human diff should be measured'),
+  });
+  assert.equal(s.totals.prs, 0);
+  assert.equal(s.totals.medianMergeMs, 0);
+  assert.deepEqual(s.bots.top, [{ login: 'helper', count: 1 }]);
+  assert.deepEqual([s.biggest, s.smallest, s.longest, s.shortest], [null, null, null, null]);
+  assert.deepEqual([s.rhythm.busiestMonth, s.rhythm.busiestDay, s.rhythm.busiestHour, s.rhythm.nightOwl], [null, null, null, null]);
+  assert.deepEqual(s.busiestDays, { team: null, person: null });
+  assert.deepEqual([s.biggestCode, s.reviews.mostDiscussed, s.titleWords, s.newcomers], [[], [], [], []]);
+});
+
+test('a single author can have PR and timing records without fictional review activity', async () => {
+  const lone = pr({ reviews: [review('bob', 0, 'APPROVED')] });
+  const s = await computeAll({ 'org/repo': { prs: [lone] } }, {
+    name: 'Solo', year: 2026, diffChars: async () => 1, veterans: [],
+  });
+  assert.deepEqual([s.biggest.number, s.smallest.number, s.longest.number, s.shortest.number], Array(4).fill(lone.number));
+  assert.deepEqual(s.reviews.topReviewers, [{ login: 'bob', count: 1 }]);
+  assert.deepEqual(s.reviews.topCommenters, []);
+  assert.deepEqual(s.reviews.mostDiscussed, []);
+  assert.deepEqual(s.busiestDays.person.holders, [{ login: 'alice', days: ['2026-03-02'] }]);
+});
+
+test('smallest is unknown when an unmeasured PR could win or tie the measured best', async () => {
+  for (const additions of [1, 4]) {
+    const winner = pr({ additions: 2 });
+    const unknown = pr({ additions });
+    const s = await computeAll({ 'org/repo': { prs: [winner, unknown] } }, {
+      name: 'Test', year: 2026, diffChars: async (_r, number) => number === winner.number ? 2 : null,
+    });
+    assert.equal(s.smallest, null, `unknown lower bound ${Math.ceil(additions / 2)}`);
+  }
+});
+
+test('smallest remains measured when an unknown PR cannot reach the best character count', async () => {
+  const small = pr();
+  const big = pr({ additions: 5 });
+  const otherBig = pr({ additions: 5 });
+  const s = await computeAll({ 'org/repo': { prs: [big, small, otherBig] } }, {
+    name: 'Test', year: 2026, diffChars: async (_r, number) => number === small.number ? 2 : null,
+  });
+  assert.equal(s.smallest.number, small.number);
+  assert.equal(s.smallest.chars, 2);
+});
+
+test('biggest reports the exact line leaders without a winner or chars when a measurement is missing', async () => {
+  const unknown = pr({ number: 1, additions: 10 });
+  const measured = pr({ number: 1, additions: 10, createdAt: '2026-03-01T10:00:00Z' });
+  const fewer = pr({ additions: 9 });
+  const measuredRepos = [];
+  const s = await computeAll({ 'org/repo': { prs: [unknown, fewer] }, 'other/repo': { prs: [measured] } }, {
+    name: 'Test', year: 2026,
+    diffChars: async (repo, number) => {
+      measuredRepos.push([repo, number]);
+      return repo === 'other/repo' ? 100 : number === fewer.number ? 200 : null;
+    },
+  });
+  assert.equal(s.biggest.tieUnresolved, true);
+  assert.equal(s.biggest.lines, 10);
+  assert.equal(s.biggest.tiedWith, 1);
+  assert.ok(!Object.hasOwn(s.biggest, 'number') && !Object.hasOwn(s.biggest, 'chars'));
+  assert.deepEqual(s.biggest.jointWith.map(({ repo, number }) => [repo, number]), [['other/repo', 1], ['org/repo', 1]]);
+  assert.deepEqual(measuredRepos.sort(), [['org/repo', 1], ['org/repo', fewer.number], ['other/repo', 1]].sort());
+});
+
+test('measured biggest ties rank by chars and retain exact joint winners', async () => {
+  const smaller = pr({ additions: 10, createdAt: '2026-01-01T00:00:00Z' });
+  const later = pr({ additions: 10, createdAt: '2026-02-02T00:00:00Z' });
+  const earlier = pr({ additions: 10, createdAt: '2026-02-01T00:00:00Z' });
+  const s = await computeAll({ 'org/repo': { prs: [smaller, later, earlier] } }, {
+    name: 'Test', year: 2026, diffChars: async (_r, number) => number === smaller.number ? 10 : 30,
+  });
+  assert.equal(s.biggest.number, earlier.number);
+  assert.equal(s.biggest.chars, 30);
+  assert.equal(s.biggest.tiedWith, 2);
+  assert.deepEqual(s.biggest.jointWith?.map((item) => item.number), [later.number]);
 });
