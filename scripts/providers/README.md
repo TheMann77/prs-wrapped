@@ -39,5 +39,7 @@ RawPR {
 ```
 
 `files: null` means GitHub explicitly withheld the file list (for example, on
-a very large PR); it is not equivalent to an empty list. No other API fields
-are included in `RawPR`.
+a very large PR); it is not equivalent to an empty list. If any human PR has
+a withheld list, compute reports `distinctFiles: null` and returns empty arrays
+for the file and code-only PR rankings. Other stats are unaffected. No other
+API fields are included in `RawPR`.

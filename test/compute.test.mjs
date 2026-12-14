@@ -83,9 +83,28 @@ test('biggest code PRs count only source-code lines', async () => {
   const words = pr({ additions: 5000, files: [{ path: 'words.txt', additions: 5000, deletions: 0 }, { path: 'A.kt', additions: 2, deletions: 0 }] });
   const code = pr({ additions: 30, deletions: 10, files: [{ path: 'src/B.kt', additions: 20, deletions: 10 }, { path: 'app.ts', additions: 10, deletions: 0 }] });
   const docs = pr({ additions: 100, files: [{ path: 'README.md', additions: 100, deletions: 0 }] });
-  const stats = await computeAll({ 'org/repo': { prs: [words, code, docs] } }, { name: 'Test', year: 2026, diffChars: async () => 100, veterans: [] });
+  const empty = pr({ additions: 0, changedFiles: 0, files: [] });
+  const bot = pr({ author: { login: 'helper', isBot: true }, files: null });
+  const stats = await computeAll({ 'org/repo': { prs: [words, code, docs, empty, bot] } }, { name: 'Test', year: 2026, diffChars: async () => 100, veterans: [] });
   assert.equal(stats.biggest.number, words.number);
   assert.deepEqual(stats.biggestCode.map((p) => [p.number, p.codeLines, p.codeFiles]), [[code.number, 40, 2], [words.number, 2, 1]]);
+  assert.equal(stats.files.distinctFiles, 5);
+  assert.equal(stats.files.topCodeByLines[0].path, 'src/B.kt');
+});
+
+test('withheld human file lists suppress file-based rankings across the cohort', async () => {
+  const known = pr({ additions: 3, files: [{ path: 'src/A.kt', additions: 3, deletions: 0 }] });
+  const withheld = pr({ additions: 20, files: null, reviews: [review('bob', 2)] });
+  const stats = await computeAll({ 'org/api': { prs: [known] }, 'other/api': { prs: [withheld] } }, {
+    name: 'Test', year: 2026, diffChars: async () => 3,
+  });
+  assert.deepEqual(stats.files, { distinctFiles: null, topByEdits: [], topByLines: [], topCodeByLines: [] });
+  assert.deepEqual(stats.biggestCode, []);
+  assert.equal(stats.totals.prs, 2);
+  assert.equal(stats.totals.additions, 23);
+  assert.equal(stats.biggest.number, withheld.number);
+  assert.equal(stats.smallest.number, known.number);
+  assert.equal(stats.reviews.total, 2);
 });
 
 test('review stats ignore the PR author, bots and pending reviews', () => {
@@ -171,6 +190,15 @@ test('code-only churn ranking skips non-code files', () => {
   ]);
   assert.equal(s.topByLines[0].path, 'words.txt');
   assert.deepEqual(s.topCodeByLines.map((f) => f.path), ['src/A.kt']);
+});
+
+test('file stats distinguish withheld file lists from known empty ones', () => {
+  assert.deepEqual(fileStats([pr({ files: [] })]), {
+    distinctFiles: 0, topByEdits: [], topByLines: [], topCodeByLines: [],
+  });
+  assert.deepEqual(fileStats([pr({ files: null })]), {
+    distinctFiles: null, topByEdits: [], topByLines: [], topCodeByLines: [],
+  });
 });
 
 test('bot detection', () => {

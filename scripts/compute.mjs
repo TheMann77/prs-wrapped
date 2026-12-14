@@ -314,6 +314,9 @@ export const GENERATED_FILE_RE = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock
 export const CODE_FILE_RE = /\.(kts?|java|groovy|[cm]?[jt]sx?|py|tf|sh|ps1|sql|html|s?css)$/i;
 
 export function fileStats(prs) {
+  if (prs.some((pr) => pr.files === null)) {
+    return { distinctFiles: null, topByEdits: [], topByLines: [], topCodeByLines: [] };
+  }
   const edits = new Map();
   const churn = new Map();
   for (const pr of prs) {
@@ -345,6 +348,7 @@ export function fileStats(prs) {
 
 /** PRs ranked by lines changed in source-code files only (see CODE_FILE_RE). */
 export function biggestCodePrs(prs, n = 4) {
+  if (prs.some((pr) => pr.files === null)) return [];
   return prs
     .map((pr) => {
       const code = pr.files.filter((f) => CODE_FILE_RE.test(f.path) && !GENERATED_FILE_RE.test(f.path));
