@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createSlideDeck } from '../assets/app.js';
@@ -66,6 +68,26 @@ test('the checked-in demo is generated from the cohort and contains the expected
   assert.deepEqual([biggest.repo, biggest.number, biggest.additions, biggest.deletions, biggest.changedFiles], ['acme/web', 1, 2400, 0, 1]);
   assert.deepEqual([smallest.repo, smallest.number, smallest.chars, smallest.additions, smallest.deletions, smallest.changedFiles], ['acme/api', 2, 1, 1, 1, 1]);
   assert.doesNotMatch(snapshot, /https?:|avatarUrl/i);
+});
+
+test('generates the checked-in demo under different default collations', () => {
+  const demo = new URL('../scripts/make-demo.mjs', import.meta.url);
+  const script = `
+    const defaultLocale = process.argv[1];
+    // Windows Node does not honor locale environment overrides. Change only implicit collation in this child.
+    const { localeCompare } = String.prototype;
+    String.prototype.localeCompare = function (other, locale = defaultLocale, options) {
+      return localeCompare.call(this, other, locale, options);
+    };
+    const { createDemoStats } = await import(${JSON.stringify(demo.href)});
+    process.stdout.write(JSON.stringify(await createDemoStats(), null, 2));
+  `;
+  const snapshot = readFileSync(new URL('../data/wraps/demo.json', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const digest = (text) => createHash('sha256').update(text).digest('hex');
+  for (const locale of ['en-GB', 'cs-CZ']) {
+    const output = execFileSync(process.execPath, ['--input-type=module', '--eval', script, locale]);
+    assert.equal(digest(output), digest(snapshot), `Demo bytes differ under ${locale} collation`);
+  }
 });
 
 test('the demo has distinct overall and code-only winners to show both stories', async () => {

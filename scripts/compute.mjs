@@ -75,7 +75,9 @@ export function summarise(pr, extra = {}) {
 export const duration = (pr) => new Date(pr.mergedAt) - new Date(pr.createdAt);
 export const lines = (pr) => pr.additions + pr.deletions;
 
-const byCreated = (a, b) => a.createdAt.localeCompare(b.createdAt) || a.repo.localeCompare(b.repo) || a.number - b.number;
+// Keep serialized ordering independent of the runtime's default locale.
+const compareText = (a, b) => a.localeCompare(b, 'en-GB');
+const byCreated = (a, b) => compareText(a.createdAt, b.createdAt) || compareText(a.repo, b.repo) || a.number - b.number;
 
 function countBy(items, keyFn) {
   const map = new Map();
@@ -90,7 +92,7 @@ function countBy(items, keyFn) {
 
 export function rank(map, n = 5, valueKey = 'count', keyName = 'key') {
   return [...map.entries()]
-    .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
+    .sort((a, b) => b[1] - a[1] || compareText(String(a[0]), String(b[0])))
     .slice(0, n)
     .map(([k, v]) => ({ [keyName]: k, [valueKey]: v }));
 }
@@ -276,7 +278,7 @@ export function ticketStats(prs, prefix) {
       tickets.get(id).push(pr);
     }
   }
-  const sorted = [...tickets.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  const sorted = [...tickets.entries()].sort((a, b) => b[1].length - a[1].length || compareText(a[0], b[0]));
   return {
     prefix,
     distinct: tickets.size,
@@ -284,7 +286,7 @@ export function ticketStats(prs, prefix) {
     top: sorted.slice(0, 5).map(([ticket, list]) => ({
       ticket,
       count: list.length,
-      prs: list.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((p) => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author?.login })),
+      prs: list.sort((a, b) => compareText(a.createdAt, b.createdAt)).map((p) => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author?.login })),
     })),
   };
 }
@@ -334,10 +336,10 @@ export function fileStats(prs) {
     return { repo: key.slice(0, i), path: key.slice(i + 1) };
   };
   const notGenerated = ([k]) => !GENERATED_FILE_RE.test(split(k).path);
-  const byEdits = [...edits].filter(notGenerated).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const byEdits = [...edits].filter(notGenerated).sort((a, b) => b[1] - a[1] || compareText(a[0], b[0]));
   const byLines = [...churn].filter(notGenerated)
     .map(([k, v]) => [k, { ...v, lines: v.additions + v.deletions, edits: edits.get(k) }])
-    .sort((a, b) => b[1].lines - a[1].lines || a[0].localeCompare(b[0]));
+    .sort((a, b) => b[1].lines - a[1].lines || compareText(a[0], b[0]));
   return {
     distinctFiles: edits.size,
     topByEdits: byEdits.slice(0, 5).map(([k, count]) => ({ ...split(k), count })),
@@ -357,7 +359,7 @@ export function biggestCodePrs(prs, n = 4) {
       return { pr, codeAdditions, codeDeletions, codeLines: codeAdditions + codeDeletions, codeFiles: code.length };
     })
     .filter((x) => x.codeLines > 0)
-    .sort((a, b) => b.codeLines - a.codeLines || lines(b.pr) - lines(a.pr) || a.pr.createdAt.localeCompare(b.pr.createdAt))
+    .sort((a, b) => b.codeLines - a.codeLines || lines(b.pr) - lines(a.pr) || compareText(a.pr.createdAt, b.pr.createdAt))
     .slice(0, n)
     .map(({ pr, ...code }) => summarise(pr, code));
 }
@@ -370,7 +372,7 @@ export function busiestDays(prs) {
   if (!prs.length) return { team: null, person: null };
   const days = new Map();
   const personDays = new Map(); // "date|login" -> count
-  for (const pr of [...prs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+  for (const pr of [...prs].sort((a, b) => compareText(a.createdAt, b.createdAt))) {
     const date = localDate(pr.createdAt);
     if (!days.has(date)) days.set(date, []);
     days.get(date).push(pr);
@@ -380,7 +382,7 @@ export function busiestDays(prs) {
   const [teamDate, teamPrs] = [...days].reduce((a, b) => (b[1].length > a[1].length || (b[1].length === a[1].length && b[0] < a[0]) ? b : a));
   const record = Math.max(...personDays.values());
   const holders = new Map();
-  for (const [key, n] of [...personDays].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [key, n] of [...personDays].sort((a, b) => compareText(a[0], b[0]))) {
     if (n !== record) continue;
     const [date, login] = key.split('|');
     if (!holders.has(login)) holders.set(login, []);
@@ -391,7 +393,7 @@ export function busiestDays(prs) {
     person: {
       count: record,
       holders: [...holders]
-        .sort((a, b) => b[1].length - a[1].length || a[1][0].localeCompare(b[1][0]))
+        .sort((a, b) => b[1].length - a[1].length || compareText(a[1][0], b[1][0]))
         .map(([login, d]) => ({ login, days: d })),
     },
   };
@@ -445,7 +447,7 @@ function median(values) {
 export function newcomers(veterans, humanPrs) {
   if (veterans === null) return null;
   const firstPr = new Map();
-  for (const pr of [...humanPrs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+  for (const pr of [...humanPrs].sort((a, b) => compareText(a.createdAt, b.createdAt))) {
     if (!firstPr.has(pr.author.login)) firstPr.set(pr.author.login, pr);
   }
   const vets = new Set(veterans);
