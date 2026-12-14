@@ -1,3 +1,7 @@
+import { shortRepoLabels } from './shared/labels.js';
+
+const LEGACY_2026 = 'prs-2026-04fe4d90';
+const ID_RE = /^[a-z0-9-]{1,80}$/;
 const THEMES = {
   lime: ['#c6ff3d', '#0b1f17', '#16a34a'],
   pink: ['#ff5fb0', '#2a0730', '#ff9a3d'],
@@ -10,19 +14,60 @@ const THEMES = {
 };
 const DEFAULT_DURATION = 9000;
 const still = () => document.documentElement.classList.contains('still') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-if (new URLSearchParams(location.search).has('still')) document.documentElement.classList.add('still');
 const HOLD_MS = 220;
 
 // ---------- helpers ----------
+export function resolveRoute(search) {
+  const q = new URLSearchParams(search);
+  if (q.has('w')) {
+    const id = q.get('w');
+    return ID_RE.test(id) ? { kind: 'wrap', id } : { kind: 'invalid' };
+  }
+  if (!q.has('year')) return { kind: 'create' };
+  if (q.get('year') !== '2026') return { kind: 'redirect', href: './' };
+  q.delete('year');
+  const redirect = new URLSearchParams({ w: LEGACY_2026 });
+  for (const [k, v] of q) redirect.append(k, v);
+  return { kind: 'redirect', href: `?${redirect}`.replace(/=(?=&|$)/g, '') };
+}
+
+export const shareUrl = ({ origin, pathname }, id) => `${origin}${pathname}?w=${encodeURIComponent(id)}`;
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const fmt = (n, dp = 0) => Number(n).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp });
-const d = (s, extra = '') => `style="--d:${s}s;${extra}"`;
-const count = (n, delay = 0, dp = 0) => `<span data-count="${n}" data-delay="${delay}" data-dp="${dp}">0</span>`;
-const avatar = (login, cls = '') => `<img class="avatar ${cls}" src="https://github.com/${encodeURIComponent(login)}.png?size=240" alt="" loading="eager" onerror="this.style.visibility='hidden'">`;
+const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
+const fmt = (n, dp = 0) => Number.isFinite(n) ? n.toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp }) : '—';
+const d = (s, extra = '') => `style="--d:${finite(s)}s;${extra}"`;
+const count = (n, delay = 0, dp = 0) => Number.isFinite(n)
+  ? `<span data-count="${finite(n)}" data-delay="${finite(delay)}" data-dp="${finite(dp)}">0</span>` : '—';
+const prNumber = (n) => Number.isSafeInteger(n) && n > 0 ? n : '—';
 const plural = (n, word, many = `${word}s`) => `${fmt(n)} ${n === 1 ? word : many}`;
 const pick = (arr, i) => arr[i % arr.length];
 
+function demoAvatar(login) {
+  let hue = 0;
+  for (const c of login) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+  const initials = login.split(/[^a-z0-9]+/i).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join('');
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="hsl(${hue},70%,55%)"/><text x="50" y="50" dy=".35em" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="40" fill="#fff">${initials}</text></svg>`)}`;
+}
+
+const githubProfileUrl = (login) => /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\[bot\])?$/i.test(login)
+  ? `https://github.com/${encodeURIComponent(login)}` : null;
+const GITHUB_LINKS = {
+  avatarUrl(login) {
+    const profile = githubProfileUrl(login);
+    return profile ? `${profile}.png?size=240` : null;
+  },
+  prHref({ url, repo, number }) {
+    // Require a canonical PR URL that describes the same PR, not a generic GitHub URL.
+    const match = typeof url === 'string' && /^https:\/\/github\.com\/([a-zA-Z0-9-]+\/[a-zA-Z0-9._-]+)\/pull\/([1-9]\d*)$/.exec(url);
+    if (!match || /\/\.{1,2}$/.test(match[1]) || typeof repo !== 'string'
+      || match[1].toLowerCase() !== repo.toLowerCase() || match[2] !== String(prNumber(number))) return null;
+    return `https://github.com/${match[1]}/pull/${match[2]}`;
+  },
+};
+
 function duration(ms) {
+  if (!Number.isFinite(ms)) return '—';
   const s = Math.round(ms / 1000);
   if (s < 60) return plural(s, 'second');
   const m = Math.round(s / 60);
@@ -32,15 +77,18 @@ function duration(ms) {
   const days = Math.floor(h / 24);
   return `${plural(days, 'day')}${h % 24 ? ` ${plural(h % 24, 'hour')}` : ''}`;
 }
-const compact = (n) => new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 0 }).format(n);
+const compact = (n) => Number.isFinite(n)
+  ? new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 0 }).format(n) : '—';
 function shortDuration(ms) {
+  if (!Number.isFinite(ms)) return '—';
   const m = Math.round(ms / 60000);
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
   if (h < 48) return `${h}h ${m % 60}m`;
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
-const date = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' });
+const date = (iso) => typeof iso === 'string' && Number.isFinite(Date.parse(iso))
+  ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) : '—';
 const hourLabel = (h) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
 const DAY_NAMES = { Mon: 'Mondays', Tue: 'Tuesdays', Wed: 'Wednesdays', Thu: 'Thursdays', Fri: 'Fridays', Sat: 'Saturdays', Sun: 'Sundays' };
 
@@ -58,37 +106,23 @@ function stackComparison(lines) {
   return { pages: Math.round(lines / 50), metres, beaten: beaten?.[0] };
 }
 
-function prCard(label, pr, body = '', delay = 0, cls = 'rise') {
-  if (!pr) return '';
-  return `<div class="card ${cls}" ${d(delay)}>
-    <div class="label">${label}</div>
-    <a href="${esc(pr.url)}" target="_blank" rel="noopener"><div class="title">${esc(pr.title)}</div></a>
-    <div class="meta">${avatar(pr.author)} <span>${esc(pr.author)}</span> · <span class="mono">${esc(pr.repo)}#${pr.number}</span></div>
-    ${body ? `<div class="meta sub">${body}</div>` : ''}
-  </div>`;
-}
-
 const diffStat = (pr) => `<span class="plus">+${fmt(pr.additions)}</span> <span class="minus">−${fmt(pr.deletions)}</span>`;
 
 function vbars(items, labelKey, delay = 0) {
-  const max = Math.max(...items.map((i) => i.count), 1);
+  const max = Math.max(...items.map((i) => finite(i.count)), 1);
   const peak = items.findIndex((i) => i.count === max);
-  return `<div class="vbars">${items.map((it, i) => `<div class="vbar ${i === peak ? 'peak' : ''}"><div class="col" style="--p:${it.count / max};--d:${delay + i * 0.06}s"></div><span>${esc(String(it[labelKey]).slice(0, 3))}</span></div>`).join('')}</div>`;
+  return `<div class="vbars">${items.map((it, i) => `<div class="vbar ${i === peak ? 'peak' : ''}"><div class="col" ${d(delay + i * 0.06, `--p:${finite(it.count) / max}`)}></div><span>${esc(String(it[labelKey]).slice(0, 3))}</span></div>`).join('')}</div>`;
 }
 
 function hbars(items, { label, value, cls = '', delay = 0 }) {
-  const max = Math.max(...items.map(value), 1);
-  return `<div class="hbars">${items.map((it, i) => `<div class="hbar rise" ${d(delay + i * 0.12)}><span>${label(it)}</span><b>${fmt(value(it))}</b><div class="track"><div class="fill ${typeof cls === 'function' ? cls(it, i) : cls}" style="--p:${value(it) / max};--d:${delay + 0.2 + i * 0.12}s"></div></div></div>`).join('')}</div>`;
-}
-
-function board(rows, { from = 2, unit = '', delay = 0 }) {
-  return `<div class="board">${rows.map((r, i) => `<div class="row slide-r" ${d(delay + i * 0.12)}><span class="rank">${i + from}</span>${avatar(r.login)}<span class="name">${esc(r.login)}</span><span class="val">${fmt(r.count)}${unit}</span></div>`).join('')}</div>`;
+  const max = Math.max(...items.map((it) => finite(value(it))), 1);
+  return `<div class="hbars">${items.map((it, i) => `<div class="hbar rise" ${d(delay + i * 0.12)}><span>${label(it)}</span><b>${fmt(value(it))}</b><div class="track"><div class="fill ${typeof cls === 'function' ? cls(it, i) : cls}" ${d(delay + 0.2 + i * 0.12, `--p:${finite(value(it)) / max}`)}></div></div></div>`).join('')}</div>`;
 }
 
 function clock(hours) {
-  const max = Math.max(...hours, 1);
+  const max = Math.max(...hours.map((c) => finite(c)), 1);
   const spokes = hours.map((c, h) => {
-    const len = 5 + (c / max) * 52;
+    const len = 5 + (Math.max(0, finite(c)) / max) * 52;
     const peak = c === max;
     return `<g transform="rotate(${h * 15} 100 100)"><rect class="spoke" x="96.5" y="${60 - len}" width="7" height="${len}" rx="3.5" fill="${peak ? 'var(--c1)' : 'rgba(255,255,255,.45)'}" style="--d:${0.3 + h * 0.04}s"/></g>`;
   }).join('');
@@ -104,45 +138,59 @@ function bubbles(n, chars = ['💬', '🗨️', '💭', '👀', '✍️']) {
 }
 
 function splitPath(path) {
+  path = String(path ?? '');
   const i = path.lastIndexOf('/');
   return { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
 }
 
 // ---------- slides ----------
-const SLIDES = [
+const hasPrs = (D) => finite(D.totals?.prs) > 0;
+const hasBusyDay = (D) => typeof D.busiestDays?.team?.date === 'string'
+  && Number.isFinite(Date.parse(`${D.busiestDays.team.date}T12:00:00Z`));
+const hasBiggest = (D) => D.biggest && !D.biggest.tieUnresolved;
+const samePr = (a, b) => a.repo === b.repo && a.number === b.number;
+const sameFile = (a, b) => a.repo === b.repo && a.path === b.path;
+
+const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
   {
     id: 'intro', theme: 'lime', confetti: true, duration: 7000,
-    render: (D, ctx) => `<div class="slide center">
-      <div class="kicker rise">communitiesuk · prsdb</div>
-      <div class="pop" ${d(0.1)}><div class="disc spin"><div class="label">PRS</div></div></div>
-      <h1 class="h1 rise" ${d(0.35)}>Your <em>${D.year}</em><br>Wrapped</h1>
-      <p class="p rise" ${d(0.55)}>A year of pull requests into <strong>main</strong> on prsdb-webapp &amp; prsdb-infra.</p>
-      ${ctx.years.length > 1 ? `<div class="years rise" ${d(0.7)}>${ctx.years.map((y) => `<a class="btn ${y === D.year ? '' : 'ghost'}" href="?year=${y}">${y}</a>`).join('')}</div>` : ''}
-      <div class="rise" ${d(0.8)}><button class="btn" data-action="next" type="button">Press play ▶</button></div>
-    </div>`,
+    render: (D) => {
+      const owners = [...new Set(D.meta.repos.map((r) => r.split('/')[0]))].join(' · ');
+      const labels = D.meta.repos.map((r) => `<strong>${esc(repoLabel(r))}</strong>`);
+      const list = labels.length > 1 ? `${labels.slice(0, -1).join(', ')} &amp; ${labels.at(-1)}` : labels[0];
+      const disc = D.meta.name.length > 6 ? `${D.meta.name.slice(0, 5)}…` : D.meta.name;
+      return `<div class="slide center">
+        <div class="kicker rise">${esc(owners)}</div>
+        <div class="pop" ${d(0.1)}><div class="disc spin"><div class="label" style="font-size:${disc.length > 4 ? 15 : 22}px">${esc(disc)}</div></div></div>
+        <h1 class="h1 rise" ${d(0.35)}>Your <em>${esc(D.year)}</em><br>Wrapped</h1>
+        <p class="p rise" ${d(0.55)}>A year of pull requests on ${list}.</p>
+        <div class="rise" ${d(0.8)}><button class="btn" data-action="next" type="button">Press play ▶</button></div>
+      </div>`;
+    },
   },
   {
-    id: 'prs', theme: 'pink', duration: 10000,
+    id: 'prs', theme: 'pink', duration: 10000, when: hasPrs,
     render: (D) => {
       const perDay = D.totals.prs / workingDays(D.year, D.generatedAt);
-      const peak = D.rhythm.monthly.find((m) => m.month === D.rhythm.busiestMonth);
+      const months = D.rhythm?.monthly ?? [];
+      const peak = months.find((m) => m.month === D.rhythm.busiestMonth);
       return `<div class="slide">
         <div class="kicker rise">The headline</div>
         <h2 class="h2 rise" ${d(0.1)}>This year the team merged</h2>
         <div class="big pop" ${d(0.3)}>${count(D.totals.prs, 300)}</div>
         <h2 class="h2 rise" ${d(0.5)}>pull requests</h2>
-        <p class="p rise" ${d(0.8)}>That's <strong>${fmt(perDay, 1)}</strong> every working day, from <strong>${D.totals.authors}</strong> different people.</p>
+        <p class="p rise" ${d(0.8)}>That's <strong>${fmt(perDay, 1)}</strong> every working day, from <strong>${fmt(D.totals.authors)}</strong> different people.</p>
         <div class="spacer"></div>
-        <div class="fade" ${d(1)}>${vbars(D.rhythm.monthly, 'month', 1.1)}</div>
-        <p class="p rise" ${d(1.6)}><strong>${D.rhythm.busiestMonth}</strong> was the busiest month with ${plural(peak.count, 'PR')}.</p>
+        ${months.length ? `<div class="fade" ${d(1)}>${vbars(months, 'month', 1.1)}</div>` : ''}
+        ${peak ? `<p class="p rise" ${d(1.6)}><strong>${esc(peak.month)}</strong> was the busiest month with ${plural(peak.count, 'PR')}.</p>` : ''}
       </div>`;
     },
   },
   {
-    id: 'lines', theme: 'blue', duration: 10000,
+    id: 'lines', theme: 'blue', duration: 10000, when: hasPrs,
     render: (D) => {
       const { additions, deletions } = D.totals;
-      const stack = stackComparison(additions);
+      const stack = Number.isFinite(additions) ? stackComparison(additions) : null;
       return `<div class="slide">
         <div class="kicker rise">Lines of code</div>
         <h2 class="h2 rise" ${d(0.1)}>You wrote…</h2>
@@ -150,12 +198,12 @@ const SLIDES = [
         <h2 class="h2 rise" ${d(0.6)}>…and bravely deleted</h2>
         <div class="mid pop minus" ${d(0.8)}>−${count(deletions, 800)}</div>
         ${hbars([{ k: 'Added', v: additions }, { k: 'Deleted', v: deletions }], { label: (x) => x.k, value: (x) => x.v, cls: (x) => (x.k === 'Added' ? 'green' : 'red'), delay: 1.2 })}
-        <p class="p rise" ${d(1.8)}>Printed out, the new lines fill <strong>${fmt(stack.pages)} pages</strong> — a stack ${stack.metres >= 1 ? `${fmt(stack.metres, 1)}m` : `${fmt(stack.metres * 100)}cm`} tall${stack.beaten ? `, taller than ${stack.beaten}` : ''}. 📄</p>
+        ${stack ? `<p class="p rise" ${d(1.8)}>Printed out, the new lines fill <strong>${fmt(stack.pages)} pages</strong> — a stack ${stack.metres >= 1 ? `${fmt(stack.metres, 1)}m` : `${fmt(stack.metres * 100)}cm`} tall${stack.beaten ? `, taller than ${stack.beaten}` : ''}. 📄</p>` : ''}
       </div>`;
     },
   },
   {
-    id: 'size', theme: 'orange', duration: 11000,
+    id: 'size', theme: 'orange', duration: 11000, when: (D) => hasBiggest(D) && Number.isFinite(D.smallest?.chars),
     render: (D) => `<div class="slide">
       <div class="kicker rise">Size matters</div>
       <h2 class="h2 rise" ${d(0.1)}>The <em>biggest</em> and the <em>smallest</em></h2>
@@ -164,11 +212,12 @@ const SLIDES = [
       <div class="mid rise" ${d(0.7)}>${count(D.biggest.additions + D.biggest.deletions, 700)} <span class="small">lines changed</span></div>
       <div class="pop" ${d(1.3, 'font-size:40px')}>🐜</div>
       ${prCard(D.smallest.jointWith?.length ? 'The Tiny Tweaks (joint winners)' : 'The Tiny Tweak', D.smallest, `${plural(D.smallest.chars, 'character')} changed`, 1.4, 'slide-r')}
-      ${D.smallest.jointWith?.length ? `<div class="board">${D.smallest.jointWith.map((p, i) => `<a class="row slide-r" ${d(1.6 + i * 0.12)} href="${esc(p.url)}" target="_blank" rel="noopener">${avatar(p.author)}<span class="name pair wrap">${esc(p.title)}</span></a>`).join('')}</div>` : ''}
+      ${D.smallest.jointWith?.length ? `<div class="board">${D.smallest.jointWith.map((p, i) => prLink(p, `${avatar(p.author)}<span class="name pair wrap">${esc(p.title)}</span>`, ` class="row slide-r" ${d(1.6 + i * 0.12)}`)).join('')}</div>` : ''}
     </div>`,
   },
   {
-    id: 'size-code', theme: 'pink', duration: 10000, when: (D) => D.biggestCode?.length && D.biggestCode[0].url !== D.biggest.url,
+    id: 'size-code', theme: 'pink', duration: 10000,
+    when: (D) => hasBiggest(D) && D.biggestCode?.[0] && !samePr(D.biggestCode[0], D.biggest),
     render: (D) => {
       const [top, ...rest] = D.biggestCode;
       const code = { additions: top.codeAdditions, deletions: top.codeDeletions };
@@ -179,13 +228,13 @@ const SLIDES = [
         <div class="pop" ${d(0.3, 'font-size:64px')}>${demolition ? '🧹' : '🏗️'}</div>
         ${prCard('Most code changed', top, `${diffStat(code)} · ${plural(top.codeFiles, 'code file')}`, 0.4, 'slide-l')}
         <div class="mid rise" ${d(0.7)}>${count(top.codeLines, 700)} <span class="small">lines of code</span></div>
-        ${rest.length ? `<p class="small rise" ${d(1.1)}>Runners-up</p>${hbars(rest, { label: (p) => `#${p.number} ${esc(p.title)}`, value: (p) => p.codeLines, cls: 'alt', delay: 1.2 })}` : ''}
+        ${rest.length ? `<p class="small rise" ${d(1.1)}>Runners-up</p>${hbars(rest, { label: (p) => `${esc(repoLabel(p.repo))}#${prNumber(p.number)} ${esc(p.title)}`, value: (p) => p.codeLines, cls: 'alt', delay: 1.2 })}` : ''}
         <p class="small rise" ${d(1.9)}>Counting source files only: no word lists, docs, YAML or JSON.</p>
       </div>`;
     },
   },
   {
-    id: 'time', theme: 'purple', duration: 11000,
+    id: 'time', theme: 'purple', duration: 11000, when: (D) => D.longest && D.shortest,
     render: (D) => `<div class="slide">
       <div class="kicker rise">Time to merge</div>
       <h2 class="h2 rise" ${d(0.1)}>The <em>marathon</em> 🐢</h2>
@@ -193,23 +242,28 @@ const SLIDES = [
       <h2 class="h2 rise" ${d(0.9)}>…and the <em>sprint</em> ⚡</h2>
       ${prCard(`Merged in ${duration(D.shortest.durationMs)}`, D.shortest, diffStat(D.shortest), 1.1, 'slide-r')}
       <div class="spacer"></div>
-      <div class="card center pop" ${d(1.6)}><div class="label">Median time to merge</div><div class="mid" style="margin-top:6px;font-size:clamp(34px,10vw,52px)">${duration(D.totals.medianMergeMs)}</div></div>
+      <div class="card center pop" ${d(1.6)}><div class="label">Median time to merge</div><div class="mid" style="margin-top:6px;font-size:clamp(34px,10vw,52px)">${duration(D.totals?.medianMergeMs)}</div></div>
     </div>`,
   },
   {
-    id: 'rhythm', theme: 'teal', duration: 10000,
-    render: (D) => `<div class="slide">
-      <div class="kicker rise">Your rhythm</div>
-      <h2 class="h2 rise" ${d(0.1)}>Peak PR o'clock was <em>${DAY_NAMES[D.rhythm.busiestDay]}</em> around <em>${hourLabel(D.rhythm.busiestHour)}</em></h2>
-      ${clock(D.rhythm.hours)}
-      <p class="small center fade" ${d(1)}>PRs opened by hour of day</p>
-      <div class="spacer"></div>
-      ${vbars(D.rhythm.weekday, 'day', 1.2)}
-      <p class="small center fade" ${d(1.4)}>…and by day of the week</p>
-    </div>`,
+    id: 'rhythm', theme: 'teal', duration: 10000, when: (D) => hasPrs(D) && D.rhythm?.hours?.length && D.rhythm?.weekday?.length,
+    render: (D) => {
+      const { busiestDay, busiestHour, hours, weekday } = D.rhythm;
+      const peak = Object.hasOwn(DAY_NAMES, busiestDay)
+        && Number.isInteger(busiestHour) && busiestHour >= 0 && busiestHour < 24;
+      return `<div class="slide">
+        <div class="kicker rise">Your rhythm</div>
+        <h2 class="h2 rise" ${d(0.1)}>${peak ? `Peak PR o'clock was <em>${DAY_NAMES[busiestDay]}</em> around <em>${hourLabel(busiestHour)}</em>` : 'When you opened PRs'}</h2>
+        ${clock(hours)}
+        <p class="small center fade" ${d(1)}>PRs opened by hour of day</p>
+        <div class="spacer"></div>
+        ${vbars(weekday, 'day', 1.2)}
+        <p class="small center fade" ${d(1.4)}>…and by day of the week</p>
+      </div>`;
+    },
   },
   {
-    id: 'busy-day', theme: 'orange', duration: 10000, when: (D) => D.busiestDays?.team,
+    id: 'busy-day', theme: 'orange', duration: 10000, when: (D) => hasPrs(D) && hasBusyDay(D),
     render: (D) => {
       const t = D.busiestDays.team;
       const day = new Date(`${t.date}T12:00:00Z`);
@@ -220,12 +274,12 @@ const SLIDES = [
         <h2 class="h2 rise" ${d(0.1)}>The busiest day of the year</h2>
         <div class="calendar pop" ${d(0.3)}><div class="month">${part({ month: 'long' })}</div><div class="day">${part({ day: 'numeric' })}</div><div class="weekday">${part({ weekday: 'long' })}</div></div>
         <p class="p center rise" ${d(0.8)}><strong class="mid" style="display:block">${count(t.count, 800)}</strong>PRs raised in a single day. That's <strong>${fmt(t.count / perDay, 1)}×</strong> a normal day.</p>
-        ${hbars(t.authors.slice(0, 3), { label: (a) => `${avatar(a.login)} ${esc(a.login)}`, value: (a) => a.count, delay: 1.2 })}
+        ${hbars((t.authors ?? []).slice(0, 3), { label: (a) => `${avatar(a.login)} ${esc(a.login)}`, value: (a) => a.count, delay: 1.2 })}
       </div>`;
     },
   },
   {
-    id: 'record-day', theme: 'blue', duration: 10000, when: (D) => D.busiestDays?.person?.holders.length,
+    id: 'record-day', theme: 'blue', duration: 10000, when: (D) => D.busiestDays?.person?.holders?.[0]?.days?.length,
     render: (D) => {
       const { count: n, holders } = D.busiestDays.person;
       const [top, ...rest] = holders;
@@ -240,22 +294,22 @@ const SLIDES = [
           <div style="flex:1;min-width:0"><div class="label">Record holder</div><div class="h2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24px">${esc(top.login)}</div>
           <div class="p">did it <strong>${times(top.days.length)}</strong></div>${chips(top.days, 1)}</div>
         </div>
-        ${rest.length ? `<p class="small rise" ${d(1.3)}>Also matched by</p><div class="board">${rest.slice(0, 3).map((h, i) => `<div class="row slide-r" ${d(1.4 + i * 0.12)}>${avatar(h.login)}<span class="name">${esc(h.login)}</span><span class="val">×${h.days.length}</span></div>`).join('')}</div>` : ''}
+        ${rest.length ? `<p class="small rise" ${d(1.3)}>Also matched by</p><div class="board">${rest.slice(0, 3).map((h, i) => `<div class="row slide-r" ${d(1.4 + i * 0.12)}>${avatar(h.login)}<span class="name">${esc(h.login)}</span><span class="val">×${fmt(h.days?.length)}</span></div>`).join('')}</div>` : ''}
       </div>`;
     },
   },
   {
-    id: 'danger', theme: 'red', duration: 9000,
+    id: 'danger', theme: 'red', duration: 9000, when: (D) => hasPrs(D) && D.rhythm,
     render: (D) => `<div class="slide">
       <div class="kicker rise">Living dangerously</div>
       <div class="card slide-l" ${d(0.2)}><div class="label">Friday afternoon merges 😬</div><div class="mid">${count(D.rhythm.fridayAfternoonMerges, 300)}</div><p class="small">PRs merged after 3pm on a Friday. Brave.</p></div>
       <div class="card slide-r" ${d(0.5)}><div class="label">Weekend PRs 🏖️</div><div class="mid">${count(D.rhythm.weekend, 600)}</div><p class="small">Opened on a Saturday or Sunday.</p></div>
       <div class="card slide-l" ${d(0.8)}><div class="label">After hours 🌙</div><div class="mid">${count(D.rhythm.afterHours, 900)}</div><p class="small">Opened after 7pm or before 6am.</p></div>
-      ${D.rhythm.nightOwl ? `<div class="row pop" ${d(1.3)}>🦉 ${avatar(D.rhythm.nightOwl.login)}<span class="name">Night owl: ${esc(D.rhythm.nightOwl.login)}</span><span class="val">${D.rhythm.nightOwl.count}</span></div>` : ''}
+      ${D.rhythm.nightOwl ? `<div class="row pop" ${d(1.3)}>🦉 ${avatar(D.rhythm.nightOwl.login)}<span class="name">Night owl: ${esc(D.rhythm.nightOwl.login)}</span><span class="val">${fmt(D.rhythm.nightOwl.count)}</span></div>` : ''}
     </div>`,
   },
   {
-    id: 'authors', theme: 'yellow', confetti: true, duration: 10000,
+    id: 'authors', theme: 'yellow', confetti: true, duration: 10000, when: (D) => D.topAuthors?.length,
     render: (D) => {
       const [top, ...rest] = D.topAuthors;
       return `<div class="slide center">
@@ -269,7 +323,7 @@ const SLIDES = [
     },
   },
   {
-    id: 'comments', theme: 'red', duration: 9000,
+    id: 'comments', theme: 'red', duration: 9000, when: (D) => hasPrs(D) && finite(D.reviews?.total) > 0,
     render: (D) => `<div class="slide center">
       ${bubbles(26)}
       <div class="kicker rise">Feedback loop</div>
@@ -281,9 +335,11 @@ const SLIDES = [
   },
   {
     id: 'reviewers', theme: 'blue', duration: 11000,
+    when: (D) => finite(D.reviews?.topReviewers?.[0]?.count) > 0 && finite(D.reviews?.topCommenters?.[0]?.count) > 0,
     render: (D) => {
-      const [r, ...rr] = D.reviews.topReviewers;
-      const [c, ...cc] = D.reviews.topCommenters;
+      const positive = (p) => finite(p?.count) > 0;
+      const [r, ...rr] = D.reviews.topReviewers.filter(positive);
+      const [c, ...cc] = D.reviews.topCommenters.filter(positive);
       const half = (label, p, unit, rest, delay, cls) => `<div class="card ${cls}" ${d(delay, 'display:flex;gap:14px;align-items:center')}>
         <span class="rank-badge">1</span>${avatar(p.login, 'md')}
         <div style="flex:1;min-width:0"><div class="label">${label}</div><div class="h2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24px">${esc(p.login)}</div>
@@ -291,14 +347,14 @@ const SLIDES = [
         ${board(rest.slice(0, 2), { from: 2, delay: delay + 0.3 })}`;
       return `<div class="slide">
         <div class="kicker rise">The gatekeepers</div>
-        <h2 class="h2 rise" ${d(0.1)}>Nothing got into <em>main</em> without them</h2>
+        <h2 class="h2 rise" ${d(0.1)}>Nothing got merged without them</h2>
         ${half('Most PRs reviewed', r, 'PRs reviewed', rr, 0.4, 'slide-l')}
         ${half('Most review comments', c, 'comments', cc, 1, 'slide-r')}
       </div>`;
     },
   },
   {
-    id: 'buddies', theme: 'pink', duration: 9000, when: (D) => D.reviews.buddies.length,
+    id: 'buddies', theme: 'pink', duration: 9000, when: (D) => D.reviews?.buddies?.length,
     render: (D) => {
       const [b, ...rest] = D.reviews.buddies;
       return `<div class="slide center">
@@ -308,12 +364,12 @@ const SLIDES = [
         <p class="p rise" ${d(0.8)}><strong>${esc(b.reviewer)}</strong> reviewed <strong>${esc(b.author)}</strong>'s PRs</p>
         <div class="big pop" ${d(1)}>${count(b.count, 1000)}</div>
         <p class="p rise" ${d(1.2)}>times</p>
-        <div class="board" style="width:100%">${rest.map((x, i) => `<div class="row slide-r" ${d(1.5 + i * 0.15)}>${avatar(x.reviewer)}${avatar(x.author)}<span class="name pair">${esc(x.reviewer)} <span class="small">reviewed</span><br>${esc(x.author)}</span><span class="val">${x.count}</span></div>`).join('')}</div>
+        <div class="board" style="width:100%">${rest.map((x, i) => `<div class="row slide-r" ${d(1.5 + i * 0.15)}>${avatar(x.reviewer)}${avatar(x.author)}<span class="name pair">${esc(x.reviewer)} <span class="small">reviewed</span><br>${esc(x.author)}</span><span class="val">${fmt(x.count)}</span></div>`).join('')}</div>
       </div>`;
     },
   },
   {
-    id: 'debate', theme: 'orange', duration: 9000, when: (D) => D.reviews.mostDiscussed[0]?.comments,
+    id: 'debate', theme: 'orange', duration: 9000, when: (D) => finite(D.reviews?.mostDiscussed?.[0]?.comments) > 0,
     render: (D) => {
       const top = D.reviews.mostDiscussed[0];
       return `<div class="slide">
@@ -327,72 +383,74 @@ const SLIDES = [
     },
   },
   {
-    id: 'flawless', theme: 'teal', duration: 10000, when: (D) => D.reviews.flawless?.length,
+    id: 'flawless', theme: 'teal', duration: 10000, when: (D) => hasPrs(D) && D.reviews?.flawless?.length,
     render: (D) => {
       const [top, ...rest] = D.reviews.flawless;
-      const pct = (x) => Math.round((x.count / x.of) * 100);
+      const pct = (n, of) => fmt(Math.round((finite(n) / finite(of)) * 100));
       return `<div class="slide">
         ${bubbles(22, ['✨', '💎', '✅', '🌟'])}
         <div class="kicker rise">Flawless ✨</div>
         <h2 class="h2 rise" ${d(0.1)}>Reviewed and merged without a single comment</h2>
         <div class="big pop" ${d(0.3)}>${count(D.reviews.flawlessTotal, 300)}</div>
-        <p class="p rise" ${d(0.6)}>PRs sailed through review untouched. That's <strong>${Math.round((D.reviews.flawlessTotal / D.totals.prs) * 100)}%</strong> of the year.</p>
+        <p class="p rise" ${d(0.6)}>PRs sailed through review untouched. That's <strong>${pct(D.reviews.flawlessTotal, D.totals.prs)}%</strong> of the year.</p>
         <div class="card slide-l" ${d(0.9, 'display:flex;gap:14px;align-items:center')}>
           <span class="rank-badge">1</span>${avatar(top.login, 'md')}
           <div style="flex:1;min-width:0"><div class="label">Most flawless PRs</div><div class="h2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24px">${esc(top.login)}</div>
-          <div class="p"><strong>${count(top.count, 1100)}</strong> PRs, ${pct(top)}% of theirs</div></div>
+          <div class="p"><strong>${count(top.count, 1100)}</strong> PRs, ${pct(top.count, top.of)}% of theirs</div></div>
         </div>
         ${board(rest.slice(0, 2), { from: 2, delay: 1.3 })}
       </div>`;
     },
   },
   {
-    id: 'ticket', theme: 'lime', duration: 10000, when: (D) => D.tickets.top.length,
+    id: 'ticket', theme: 'lime', duration: 10000, when: (D) => D.tickets?.prefix && D.tickets.top?.length,
     render: (D) => {
       const t = D.tickets.top[0];
+      const runners = D.tickets.top.slice(1, 3);
       return `<div class="slide">
         <div class="kicker rise">The ticket that wouldn't quit</div>
         <div class="ticket pop" ${d(0.3)}><span class="id">${esc(t.ticket)}</span><span class="count"><b>${count(t.count, 500)}</b>PRs</span></div>
-        <ul class="prlist">${t.prs.map((p, i) => `<li class="slide-r" ${d(0.9 + i * 0.12)}><span class="num">#${p.number}</span><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></li>`).join('')}</ul>
-        <p class="p rise" ${d(1.4)}>Runners-up: ${D.tickets.top.slice(1, 3).map((x) => `<strong>${esc(x.ticket)}</strong> (${x.count})`).join(', ')}. In total, <strong>${fmt(D.tickets.prsWithTicket)}</strong> PRs referenced <strong>${fmt(D.tickets.distinct)}</strong> tickets.</p>
+        <ul class="prlist">${(t.prs ?? []).map((p, i) => `<li class="slide-r" ${d(0.9 + i * 0.12)}><span class="num">#${prNumber(p.number)}</span>${prLink(p, esc(p.title), ' class="pr-title"', 'span')}</li>`).join('')}</ul>
+        <p class="p rise" ${d(1.4)}>${runners.length ? `Runners-up: ${runners.map((x) => `<strong>${esc(x.ticket)}</strong> (${fmt(x.count)})`).join(', ')}. ` : ''}In total, <strong>${fmt(D.tickets.prsWithTicket)}</strong> PRs referenced <strong>${fmt(D.tickets.distinct)}</strong> tickets.</p>
       </div>`;
     },
   },
   {
-    id: 'words', theme: 'purple', duration: 10000,
+    id: 'words', theme: 'purple', duration: 10000, when: (D) => D.titleWords?.length,
     render: (D) => {
       const words = D.titleWords.slice(0, 32);
-      const max = words[0].count;
-      const min = words.at(-1).count;
+      const max = finite(words[0].count);
+      const min = finite(words.at(-1).count);
       const order = words.map((w, i) => ({ ...w, i })).sort(() => Math.random() - 0.5);
       return `<div class="slide center">
         <div class="kicker rise">In a word</div>
         <h2 class="h2 rise" ${d(0.1)}>Your PR titles, summed up</h2>
         <div class="cloud">${order.map((w) => {
-          const size = 14 + ((w.count - min) / Math.max(max - min, 1)) * 42;
-          return `<span class="${w.i === 0 ? 'top' : ''}"><span class="pop" style="--d:${0.3 + w.i * 0.05}s;display:inline-block"><span class="float" style="font-size:${size.toFixed(0)}px;--fd:${(Math.random() * 3).toFixed(2)}s;--rot:${(Math.random() * 6 - 3).toFixed(1)}deg;opacity:${0.55 + (0.45 * (w.count - min)) / Math.max(max - min, 1)}">${esc(w.word)}</span></span></span>`;
+          const ratio = Math.min(1, Math.max(0, finite((finite(w.count) - min) / Math.max(max - min, 1))));
+          const size = 14 + ratio * 42;
+          return `<span class="${w.i === 0 ? 'top' : ''}"><span class="pop" style="--d:${0.3 + w.i * 0.05}s;display:inline-block"><span class="float" style="font-size:${size.toFixed(0)}px;--fd:${(Math.random() * 3).toFixed(2)}s;--rot:${(Math.random() * 6 - 3).toFixed(1)}deg;opacity:${0.55 + 0.45 * ratio}">${esc(w.word)}</span></span></span>`;
         }).join('')}</div>
         <p class="p rise" ${d(2)}><strong>“${esc(words[0].word)}”</strong> made it into <strong>${fmt(words[0].count)}</strong> PR titles.</p>
       </div>`;
     },
   },
   {
-    id: 'file-edits', theme: 'teal', duration: 10000,
+    id: 'file-edits', theme: 'teal', duration: 10000, when: (D) => D.files?.topByEdits?.length,
     render: (D) => {
       const [top, ...rest] = D.files.topByEdits;
       return `<div class="slide">
         <div class="kicker rise">Most edited file</div>
         <h2 class="h2 rise" ${d(0.1)}>One file just kept coming back</h2>
         <div class="file pop" ${d(0.3)} data-type="${esc(top.path)}" data-type-delay="500"></div>
-        <p class="p rise" ${d(0.6)}><span class="mono">${esc(top.repo)}</span> · touched in</p>
+        <p class="p rise" ${d(0.6)}><span class="mono">${esc(repoLabel(top.repo))}</span> · touched in</p>
         <div class="big pop" ${d(0.8)}>${count(top.count, 900)}</div>
         <p class="p rise" ${d(1)}>pull requests</p>
-        <div class="board">${rest.slice(0, 3).map((f, i) => `<div class="row slide-r" ${d(1.3 + i * 0.12)}><span class="rank">${i + 2}</span><span class="name mono" style="font-size:13px">${esc(splitPath(f.path).name)}</span><span class="val">${f.count}</span></div>`).join('')}</div>
+        <div class="board">${rest.slice(0, 3).map((f, i) => `<div class="row slide-r" ${d(1.3 + i * 0.12)}><span class="rank">${i + 2}</span><span class="name mono" style="font-size:13px">${esc(splitPath(f.path).name)}</span><span class="val">${fmt(f.count)}</span></div>`).join('')}</div>
       </div>`;
     },
   },
   {
-    id: 'file-lines', theme: 'red', duration: 10000,
+    id: 'file-lines', theme: 'red', duration: 10000, when: (D) => D.files?.topByLines?.length,
     render: (D) => {
       const top = D.files.topByLines[0];
       return `<div class="slide">
@@ -400,14 +458,15 @@ const SLIDES = [
         <h2 class="h2 rise" ${d(0.1)}>${top.edits > 1 ? 'Rewritten, again and again' : 'Dropped in, all at once'}</h2>
         <div class="file pop" ${d(0.3)} data-type="${esc(top.path)}" data-type-delay="500"></div>
         <div class="mid pop" ${d(0.8)}>${count(top.lines, 900)} <span class="small">lines</span></div>
-        <p class="p rise" ${d(1)}>${diffStat(top)} across ${plural(top.edits, 'PR')}</p>
+        <p class="p rise" ${d(1)}><span class="mono">${esc(repoLabel(top.repo))}</span> · ${diffStat(top)} across ${plural(top.edits, 'PR')}</p>
         ${hbars(D.files.topByLines.slice(1, 5), { label: (f) => `<span class="mono" style="font-size:13px">${esc(splitPath(f.path).name)}</span>`, value: (f) => f.lines, cls: 'alt', delay: 1.3 })}
         <p class="small rise" ${d(2)}>Lock files and generated files excluded.</p>
       </div>`;
     },
   },
   {
-    id: 'file-code', theme: 'orange', duration: 10000, when: (D) => D.files.topCodeByLines?.length && D.files.topCodeByLines[0].path !== D.files.topByLines[0].path,
+    id: 'file-code', theme: 'orange', duration: 10000,
+    when: (D) => D.files?.topByLines?.[0] && D.files?.topCodeByLines?.[0] && !sameFile(D.files.topCodeByLines[0], D.files.topByLines[0]),
     render: (D) => {
       const [top, ...rest] = D.files.topCodeByLines;
       const tests = D.files.topCodeByLines.filter((f) => /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.|Tests?\.\w+$/.test(f.path)).length;
@@ -417,7 +476,7 @@ const SLIDES = [
         <h2 class="h2 rise" ${d(0.1)}>${top.edits > 1 ? 'Rewritten, again and again' : 'Dropped in, all at once'}</h2>
         <div class="file pop" ${d(0.3)} data-type="${esc(top.path)}" data-type-delay="500"></div>
         <div class="mid pop" ${d(0.8)}>${count(top.lines, 900)} <span class="small">lines</span></div>
-        <p class="p rise" ${d(1)}>${diffStat(top)} across ${plural(top.edits, 'PR')}</p>
+        <p class="p rise" ${d(1)}><span class="mono">${esc(repoLabel(top.repo))}</span> · ${diffStat(top)} across ${plural(top.edits, 'PR')}</p>
         ${hbars(rest.slice(0, 4), { label: (f) => `<span class="mono" style="font-size:12px">${esc(splitPath(f.path).name)}</span>`, value: (f) => f.lines, cls: 'alt', delay: 1.3 })}
         ${tests === all ? `<p class="p rise" ${d(2)}>Plot twist: the entire top ${all} is <strong>test code</strong> 🧪</p>` : tests >= all / 2 ? `<p class="p rise" ${d(2)}><strong>${tests} of the top ${all}</strong> are test files 🧪</p>` : ''}
         <p class="small rise" ${d(2.2)}>Source files only: Kotlin, TS/JS, Terraform, shell, SQL, templates and styles.</p>
@@ -425,33 +484,34 @@ const SLIDES = [
     },
   },
   {
-    id: 'newcomers', theme: 'yellow', duration: 9000, when: (D) => D.newcomers.length,
+    id: 'newcomers', theme: 'yellow', duration: 9000, when: (D) => D.newcomers?.length,
     render: (D) => `<div class="slide center">
       <div class="kicker rise">Fresh faces</div>
       <h2 class="h2 rise" ${d(0.1)}>Welcome to the team 👋</h2>
       <div class="big pop" ${d(0.3)}>${count(D.newcomers.length, 300)}</div>
-      <p class="p rise" ${d(0.5)}>people merged their first PRS pull request this year</p>
+      <p class="p rise" ${d(0.5)}>people merged their first ${esc(D.meta.name)} pull request this year</p>
       <div class="cloud" style="gap:10px">${D.newcomers.map((n, i) => `<span class="pop" style="--d:${0.8 + i * 0.08}s" title="${esc(n.login)}">${avatar(n.login, 'lg')}</span>`).join('')}</div>
       <p class="small rise" ${d(1.5)}>${D.newcomers.map((n) => esc(n.login)).join(' · ')}</p>
     </div>`,
   },
   {
-    id: 'versus', theme: 'blue', duration: 10000, when: (D) => Object.keys(D.byRepo).length > 1,
+    id: 'versus', theme: 'blue', duration: 10000, when: (D) => [2, 3].includes(D.meta.repos.length),
     render: (D) => {
-      const [a, b] = Object.entries(D.byRepo);
+      const entries = D.meta.repos.map((r) => [r, Object.hasOwn(D.byRepo ?? {}, r) ? D.byRepo[r] : null]);
+      const three = entries.length === 3;
+      const anim = three ? ['slide-l', 'rise', 'slide-r'] : ['slide-l', 'slide-r'];
       const rows = [['Pull requests', 'prs', fmt], ['Lines added', 'additions', fmt], ['Lines deleted', 'deletions', fmt], ['Contributors', 'authors', fmt], ['Median merge', 'medianMergeMs', shortDuration]];
       return `<div class="slide">
         <div class="kicker rise">Head to head</div>
-        <h2 class="h2 rise" ${d(0.1)}><em>${esc(a[0].replace('prsdb-', ''))}</em> vs <em>${esc(b[0].replace('prsdb-', ''))}</em></h2>
-        ${rows.map(([label, key, f], i) => `<div class="versus">
-          <div class="card slide-l" ${d(0.3 + i * 0.15)}><div class="label">${label}</div><div class="h2" style="margin-top:4px">${f(a[1][key])}</div></div>
-          <div class="card slide-r" ${d(0.3 + i * 0.15)}><div class="label">${label}</div><div class="h2" style="margin-top:4px">${f(b[1][key])}</div></div>
+        <h2 class="h2 rise" ${d(0.1)}>${entries.map(([r]) => `<em>${esc(repoLabel(r))}</em>`).join(' vs ')}</h2>
+        ${rows.map(([label, key, f], i) => `<div class="versus${three ? ' three' : ''}">
+          ${entries.map(([, s], j) => `<div class="card ${anim[j]}" ${d(0.3 + i * 0.15)}><div class="label">${label}</div><div class="h2" style="margin-top:4px">${f(s?.[key])}</div></div>`).join('')}
         </div>`).join('')}
       </div>`;
     },
   },
   {
-    id: 'robots', theme: 'teal', duration: 8000, when: (D) => D.bots.prs || D.bots.reviewComments,
+    id: 'robots', theme: 'teal', duration: 8000, when: (D) => D.bots?.prs || D.bots?.reviewComments,
     render: (D) => `<div class="slide center">
       <div class="kicker rise">Beep boop</div>
       <div class="pop" ${d(0.2, 'font-size:96px')}><span class="float" style="display:inline-block">🤖</span></div>
@@ -460,7 +520,7 @@ const SLIDES = [
         <div class="card slide-l" ${d(0.6)}><div class="label">Bot PRs</div><div class="mid">${count(D.bots.prs, 600)}</div></div>
         <div class="card slide-r" ${d(0.8)}><div class="label">Bot comments</div><div class="mid">${count(D.bots.reviewComments, 800)}</div></div>
       </div>
-      ${D.bots.top.length ? `<p class="p rise" ${d(1.2)}>Hardest-working bot: <strong>${esc(D.bots.top[0].login)}</strong> with ${plural(D.bots.top[0].count, 'PR')}.</p>` : ''}
+      ${D.bots.top?.length ? `<p class="p rise" ${d(1.2)}>Hardest-working bot: <strong>${esc(D.bots.top[0].login)}</strong> with ${plural(D.bots.top[0].count, 'PR')}.</p>` : ''}
       <p class="small rise" ${d(1.4)}>(Bots are left out of every other slide.)</p>
     </div>`,
   },
@@ -468,30 +528,61 @@ const SLIDES = [
     id: 'summary', theme: 'lime', confetti: true, duration: Infinity,
     render: (D) => {
       const cell = (k, v) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`;
+      const totals = D.totals ?? {};
+      const team = D.busiestDays?.team;
       return `<div class="slide">
         <div class="summary pop" ${d(0.1)}>
-          <div class="kicker">PRS Wrapped ${D.year}</div>
-          <div style="display:flex;margin-top:12px">${D.topAuthors.slice(0, 5).map((a, i) => `<span style="margin-left:${i ? -10 : 0}px">${avatar(a.login, 'md')}</span>`).join('')}</div>
+          <div class="kicker">${esc(D.meta.name)} Wrapped ${esc(D.year)}</div>
+          <div style="display:flex;margin-top:12px">${(D.topAuthors ?? []).slice(0, 5).map((a, i) => `<span style="margin-left:${i ? -10 : 0}px">${avatar(a.login, 'md')}</span>`).join('')}</div>
           <div class="grid">
-            ${cell('Pull requests', fmt(D.totals.prs))}
-            ${cell('Lines', `+${compact(D.totals.additions)} / −${compact(D.totals.deletions)}`)}
-            ${cell('Contributors', fmt(D.totals.authors))}
-            ${cell('Files touched', fmt(D.files.distinctFiles))}
-            ${cell('Review comments', fmt(D.reviews.total))}
-            ${cell('Median merge', shortDuration(D.totals.medianMergeMs))}
-            ${cell('Busiest day', D.busiestDays?.team ? `${date(`${D.busiestDays.team.date}T12:00:00Z`)} · ${D.busiestDays.team.count} PRs` : '—')}
-            ${cell('Word of the year', esc(D.titleWords[0]?.word ?? '—'))}
+            ${cell('Pull requests', fmt(totals.prs))}
+            ${cell('Lines', `+${compact(totals.additions)} / −${compact(totals.deletions)}`)}
+            ${cell('Contributors', fmt(totals.authors))}
+            ${cell('Files touched', Number.isFinite(D.files?.distinctFiles) ? fmt(D.files.distinctFiles) : 'Unavailable')}
+            ${cell('Review comments', fmt(D.reviews?.total))}
+            ${cell('Median merge', shortDuration(totals.medianMergeMs))}
+            ${cell('Busiest day', hasBusyDay(D) ? `${date(`${team.date}T12:00:00Z`)} · ${plural(team.count, 'PR')}` : '—')}
+            ${cell('Word of the year', esc(D.titleWords?.[0]?.word ?? '—'))}
           </div>
         </div>
         <div class="actions rise" ${d(0.6)}>
           <button class="btn" data-action="replay" type="button">↺ Replay</button>
           <button class="btn ghost" data-action="share" type="button">🔗 Copy link</button>
         </div>
-        <p class="small center rise" ${d(0.8)}>PRs created in ${D.year} and merged into main · data from ${date(D.generatedAt)} ${new Date(D.generatedAt).getFullYear()}</p>
+        <p class="small center rise" ${d(0.8)}>PRs created in ${esc(D.year)} and merged into each repo's default branch · data from ${date(D.generatedAt)}${date(D.generatedAt) === '—' ? '' : ` ${new Date(D.generatedAt).getUTCFullYear()}`}</p>
       </div>`;
     },
   },
 ];
+
+export function createSlideDeck(D, { demo = false, embed = false } = {}) {
+  const links = !demo && !D.meta.demo && D.meta.provider === 'github' ? GITHUB_LINKS : null;
+  const labels = shortRepoLabels(D.meta.repos);
+  const repoLabel = (r) => labels.get(r) ?? r;
+  const avatar = (login, cls = '') => {
+    const name = typeof login === 'string' ? login : '';
+    const src = links?.avatarUrl(name) ?? demoAvatar(name);
+    return `<img class="avatar ${cls}" src="${esc(src)}" alt="" loading="eager">`;
+  };
+  const prLink = (pr, content, attrs = '', plainTag = 'div') => {
+    const href = labels.has(pr.repo) ? links?.prHref(pr) : null;
+    if (href) return `<a${attrs} href="${esc(href)}" target="_blank" rel="noopener">${content}</a>`;
+    return attrs ? `<${plainTag}${attrs}>${content}</${plainTag}>` : content;
+  };
+  const prCard = (label, pr, body = '', delay = 0, cls = 'rise') => `<div class="card ${cls}" ${d(delay)}>
+    <div class="label">${label}</div>
+    ${prLink(pr, `<div class="title">${esc(pr.title)}</div>`)}
+    <div class="meta">${avatar(pr.author)} <span>${esc(pr.author)}</span> · <span class="mono">${esc(repoLabel(pr.repo))}#${prNumber(pr.number)}</span></div>
+    ${body ? `<div class="meta sub">${body}</div>` : ''}
+  </div>`;
+  const board = (rows, { from = 2, delay = 0 }) => `<div class="board">${rows.map((r, i) => `<div class="row slide-r" ${d(delay + i * 0.12)}><span class="rank">${i + from}</span>${avatar(r.login)}<span class="name">${esc(r.login)}</span><span class="val">${fmt(r.count)}</span></div>`).join('')}</div>`;
+
+  return slidesFor({ avatar, board, prCard, prLink, repoLabel })
+    .filter((s) => !s.when || s.when(D))
+    .map(({ render, when, ...s }) => ({
+      ...s, duration: embed && s.id === 'summary' ? 6000 : s.duration, render: () => render(D),
+    }));
+}
 
 // ---------- effects ----------
 function runCountUps(root) {
@@ -559,34 +650,74 @@ function confetti(host) {
 // ---------- player ----------
 async function getJSON(url) {
   const res = await fetch(url, { cache: 'no-cache' });
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error('Could not load wrap'), { status: res.status });
   return res.json();
 }
 
+function validWrap(D) {
+  return typeof D?.meta?.name === 'string' && Array.isArray(D.meta.repos) && D.meta.repos.length > 0
+    && D.meta.repos.every((r) => typeof r === 'string' && /^[^/]+\/[^/]+$/.test(r))
+    && Number.isInteger(D.year) && D.year >= 1000 && D.year <= 9999 && D.totals && typeof D.totals === 'object';
+}
+
+async function showCreate() {
+  const root = document.getElementById('create');
+  document.documentElement.classList.add('creating');
+  root.hidden = false;
+  root.innerHTML = '<div class="create-placeholder center" role="status">Loading GitHub Wrapped…</div>';
+  try {
+    const { initCreate } = await import('./create.js');
+    await initCreate(root);
+  } catch {
+    root.innerHTML = '<div class="create-placeholder center"><h1 class="h1">GitHub Wrapped</h1><p class="p">The wrap creator is not available yet.</p></div>';
+  }
+}
+
+function renderLoadError(stage, notFound) {
+  stage.innerHTML = `<div class="slide center"><div class="kicker">Hmm</div><h2 class="h2">${notFound
+    ? "This wrap doesn't exist (yet)" : "Couldn't load this wrap"}</h2><p class="p">${notFound
+    ? 'If you only just asked for it, give it a few minutes.' : 'Something went wrong. Please try again in a moment.'}</p><a class="btn" href="./">Make your own</a></div>`;
+}
+
 async function main() {
+  const query = new URLSearchParams(location.search);
+  const route = resolveRoute(query);
+  if (route.kind === 'redirect') { location.replace(route.href); return; }
+  if (route.kind === 'create') { await showCreate(); return; }
+
   const stage = document.getElementById('stage');
   const player = document.getElementById('player');
   const progress = document.getElementById('progress');
   const pauseBtn = document.getElementById('pause-btn');
   const hint = document.getElementById('hint');
+  const embed = query.has('embed');
 
+  document.documentElement.classList.toggle('embed', embed);
+  document.documentElement.classList.toggle('still', query.has('still'));
+  player.hidden = false;
+  if (route.kind === 'invalid') { renderLoadError(stage, true); return; }
+
+  const { id } = route;
   let D;
-  let years;
+  let slides;
   try {
-    ({ years } = await getJSON('data/index.json'));
-    const requested = Number(new URLSearchParams(location.search).get('year'));
-    const year = years.includes(requested) ? requested : Math.max(...years);
-    D = await getJSON(`data/${year}.json`);
+    D = await getJSON(`data/wraps/${id}.json`);
+    if (!validWrap(D)) throw new Error('Invalid wrap data');
+    slides = createSlideDeck(D, { demo: id === 'demo', embed });
   } catch (e) {
-    stage.innerHTML = `<div class="slide center"><h2 class="h2">Couldn't load the data 😢</h2><p class="p">${esc(e.message)}</p></div>`;
+    renderLoadError(stage, e?.status === 404);
     return;
   }
-  document.getElementById('brand-year').textContent = D.year;
-  document.title = `PRS Wrapped ${D.year}`;
 
-  const slides = SLIDES.filter((s) => !s.when || s.when(D));
+  const brand = document.getElementById('brand');
+  const bold = brand.querySelector('b');
+  brand.textContent = `${D.meta.name} `;
+  brand.append(bold, ` ${D.year}`);
+  document.title = `${D.meta.name} Wrapped ${D.year}`;
+  progress.hidden = pauseBtn.hidden = hint.hidden = false;
   progress.innerHTML = slides.map(() => '<div class="seg"><i></i></div>').join('');
   const segs = [...progress.children];
+  const share = shareUrl(location, id);
 
   let index = -1;
   let timer = null;
@@ -602,10 +733,11 @@ async function main() {
 
   function schedule(ms) {
     clearTimeout(timer);
-    if (!Number.isFinite(ms)) return;
-    remaining = ms;
+    remaining = Math.max(0, ms);
     startedAt = performance.now();
-    timer = setTimeout(() => go(index + 1), ms);
+    if (Number.isFinite(remaining)) {
+      timer = setTimeout(() => go(embed && index === slides.length - 1 ? 0 : index + 1), remaining);
+    }
   }
 
   function setPaused(p) {
@@ -634,7 +766,7 @@ async function main() {
       s.querySelector('i').style.animation = '';
     });
     const dur = slide.duration ?? DEFAULT_DURATION;
-    progress.style.setProperty('--dur', `${dur}ms`);
+    if (Number.isFinite(dur)) progress.style.setProperty('--dur', `${dur}ms`);
 
     if (current) {
       const old = current;
@@ -643,7 +775,7 @@ async function main() {
     }
     const holder = document.createElement('div');
     try {
-      holder.innerHTML = slide.render(D, { years });
+      holder.innerHTML = slide.render();
     } catch (e) {
       console.error(`Slide ${slide.id} failed`, e);
       holder.innerHTML = `<div class="slide center"><p class="p">This story is missing some data.</p></div>`;
@@ -656,11 +788,12 @@ async function main() {
     runCountUps(current);
     runTypewriters(current);
     if (slide.confetti) confetti(current);
-    if (i > 0) hint.style.opacity = 0;
+    hint.style.opacity = i > 0 ? 0 : '';
 
     paused = false;
     player.classList.remove('paused');
     pauseBtn.textContent = '❚❚';
+    pauseBtn.setAttribute('aria-label', 'Pause');
     schedule(dur);
   }
 
@@ -694,14 +827,17 @@ async function main() {
     if (action === 'replay') go(0);
     if (action === 'share') {
       try {
-        await navigator.clipboard.writeText(location.href);
+        await navigator.clipboard.writeText(share);
         e.target.textContent = '✓ Copied';
       } catch {
-        e.target.textContent = location.href;
+        e.target.textContent = share;
       }
     }
   });
   pauseBtn.addEventListener('click', () => setPaused(!paused));
+  player.addEventListener('error', (e) => {
+    if (e.target.matches?.('img.avatar')) e.target.style.visibility = 'hidden';
+  }, true);
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') go(index + 1);
@@ -709,12 +845,11 @@ async function main() {
     else if (e.key === ' ') { e.preventDefault(); setPaused(!paused); }
     else if (e.key === 'Home') go(0);
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+  if (!embed) document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 
-  const query = new URLSearchParams(location.search);
   const startAt = Math.max(0, slides.findIndex((s) => s.id === query.get('slide')));
   go(startAt);
   if (query.has('pause')) setPaused(true);
 }
 
-main();
+if (typeof document !== 'undefined') main();

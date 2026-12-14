@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>PRS Wrapped</title>
-  <meta name="description" content="A year of pull requests on the Private Rented Sector Database, wrapped.">
+  <title>GitHub Wrapped</title>
+  <meta name="description" content="Spotify Wrapped for your GitHub repositories.">
   <meta name="theme-color" content="#0b0b12">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,17 +14,18 @@
 </head>
 <body>
   <div class="backdrop" aria-hidden="true"></div>
-  <main class="player" id="player" aria-live="polite">
+  <main class="create" id="create" hidden></main>
+  <main class="player" id="player" aria-live="polite" hidden>
     <div class="bg" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span></div>
-    <div class="progress" id="progress"></div>
+    <div class="progress" id="progress" hidden></div>
     <header class="chrome">
-      <span class="brand">PRS <b>Wrapped</b> <span id="brand-year"></span></span>
-      <button class="icon-btn" id="pause-btn" type="button" aria-label="Pause">❚❚</button>
+      <span class="brand" id="brand">GitHub <b>Wrapped</b></span>
+      <button class="icon-btn" id="pause-btn" type="button" aria-label="Pause" hidden>❚❚</button>
     </header>
     <section class="stage" id="stage">
       <div class="loading">Unwrapping…</div>
     </section>
-    <p class="hint" id="hint">Tap right for next · left for back · hold to pause</p>
+    <p class="hint" id="hint" hidden>Tap right for next · left for back · hold to pause</p>
   </main>
   <script type="module" src="assets/app.js"></script>
 </body>

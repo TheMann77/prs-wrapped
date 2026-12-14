@@ -11,6 +11,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html, body {
   margin: 0;
@@ -23,6 +24,15 @@ html, body {
 }
 
 a { color: inherit; }
+
+.create-placeholder {
+  position: relative;
+  min-height: 100dvh;
+  padding: 24px;
+  display: grid;
+  place-content: center;
+  gap: 14px;
+}
 
 .backdrop {
   position: fixed;
@@ -137,6 +147,7 @@ a { color: inherit; }
   transition: opacity .6s;
   pointer-events: none;
 }
+.embed .chrome, .embed .hint { display: none; }
 
 /* ---------- stage & slides ---------- */
 .stage { position: absolute; inset: 0; z-index: 2; }
@@ -318,7 +329,7 @@ a.row:hover .name { text-decoration: underline; }
 .prlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 38vh; overflow: hidden; mask-image: linear-gradient(#000 75%, transparent); }
 .prlist li { font-size: 14px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .09); display: flex; gap: 8px; }
 .prlist li .num { font-family: var(--mono); color: var(--c1); flex: none; }
-.prlist li a { text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prlist .pr-title { text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- clock ---------- */
 .clock { width: min(250px, 62vw); align-self: center; }
@@ -329,6 +340,9 @@ a.row:hover .name { text-decoration: underline; }
 .versus { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .versus .card { text-align: center; }
 .versus .mid { font-size: clamp(36px, 10vw, 52px); }
+.versus.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.versus.three .card { padding: 10px; }
+.versus.three .h2 { font-size: clamp(16px, 4.6vw, 24px); }
 
 /* ---------- buddies ---------- */
 .duo { display: flex; align-items: center; justify-content: center; gap: 10px; }
@@ -379,7 +393,6 @@ a.row:hover .name { text-decoration: underline; }
   text-decoration: none;
 }
 .btn.ghost { background: rgba(255, 255, 255, .14); color: #fff; }
-.years { display: flex; gap: 8px; justify-content: center; }
 
 /* ---------- summary ---------- */
 .summary { background: linear-gradient(160deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05)); border-radius: 26px; padding: 20px; border: 1px solid rgba(255, 255, 255, .18); }
