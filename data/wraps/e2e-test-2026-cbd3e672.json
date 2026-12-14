@@ -1,0 +1,725 @@
+{
+  "year": 2026,
+  "generatedAt": "2026-12-14T14:34:18.418Z",
+  "meta": {
+    "name": "E2E test",
+    "repos": [
+      "sindresorhus/ky"
+    ],
+    "year": 2026,
+    "generatedAt": "2026-12-14T14:34:18.418Z",
+    "provider": "github",
+    "sources": [
+      {
+        "fullName": "sindresorhus/ky",
+        "repositoryId": "MDEwOlJlcG9zaXRvcnkxNDczNzU1NDQ=",
+        "defaultBranch": "main"
+      }
+    ]
+  },
+  "totals": {
+    "prs": 32,
+    "allPrs": 32,
+    "additions": 9183,
+    "deletions": 1278,
+    "authors": 8,
+    "medianMergeMs": 46048000
+  },
+  "byRepo": {
+    "sindresorhus/ky": {
+      "prs": 32,
+      "additions": 9183,
+      "deletions": 1278,
+      "authors": 8,
+      "medianMergeMs": 46048000
+    }
+  },
+  "rhythm": {
+    "monthly": [
+      {
+        "month": "Jan",
+        "count": 0
+      },
+      {
+        "month": "Feb",
+        "count": 8
+      },
+      {
+        "month": "Mar",
+        "count": 13
+      },
+      {
+        "month": "Apr",
+        "count": 3
+      },
+      {
+        "month": "May",
+        "count": 0
+      },
+      {
+        "month": "Jun",
+        "count": 2
+      },
+      {
+        "month": "Jul",
+        "count": 2
+      },
+      {
+        "month": "Aug",
+        "count": 4
+      },
+      {
+        "month": "Sep",
+        "count": 0
+      },
+      {
+        "month": "Oct",
+        "count": 0
+      },
+      {
+        "month": "Nov",
+        "count": 0
+      },
+      {
+        "month": "Dec",
+        "count": 0
+      }
+    ],
+    "weekday": [
+      {
+        "day": "Mon",
+        "count": 8
+      },
+      {
+        "day": "Tue",
+        "count": 6
+      },
+      {
+        "day": "Wed",
+        "count": 7
+      },
+      {
+        "day": "Thu",
+        "count": 2
+      },
+      {
+        "day": "Fri",
+        "count": 4
+      },
+      {
+        "day": "Sat",
+        "count": 3
+      },
+      {
+        "day": "Sun",
+        "count": 2
+      }
+    ],
+    "hours": [
+      2,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      3,
+      2,
+      1,
+      1,
+      1,
+      1,
+      4,
+      1,
+      1,
+      1,
+      0,
+      2,
+      2,
+      3,
+      1,
+      3
+    ],
+    "busiestMonth": "Mar",
+    "busiestDay": "Mon",
+    "busiestHour": 14,
+    "fridayAfternoonMerges": 1,
+    "afterHours": 14,
+    "weekend": 5,
+    "nightOwl": {
+      "login": "sindresorhus",
+      "count": 12
+    }
+  },
+  "busiestDays": {
+    "team": {
+      "date": "2026-03-25",
+      "count": 4,
+      "authors": [
+        {
+          "login": "sindresorhus",
+          "count": 4
+        }
+      ]
+    },
+    "person": {
+      "count": 4,
+      "holders": [
+        {
+          "login": "sindresorhus",
+          "days": [
+            "2026-03-25"
+          ]
+        }
+      ]
+    }
+  },
+  "biggest": {
+    "repo": "sindresorhus/ky",
+    "number": 874,
+    "title": "Improve `Retry-After` handling",
+    "url": "https://github.com/sindresorhus/ky/pull/874",
+    "author": "sindresorhus",
+    "additions": 1326,
+    "deletions": 173,
+    "changedFiles": 9,
+    "createdAt": "2026-07-06T22:16:13Z",
+    "mergedAt": "2026-07-06T22:20:39Z",
+    "durationMs": 266000,
+    "tiedWith": 0
+  },
+  "smallest": {
+    "repo": "sindresorhus/ky",
+    "number": 850,
+    "title": "docs: Fix typo in test description",
+    "url": "https://github.com/sindresorhus/ky/pull/850",
+    "author": "ayushshukla1807",
+    "additions": 1,
+    "deletions": 1,
+    "changedFiles": 1,
+    "createdAt": "2026-03-30T15:43:10Z",
+    "mergedAt": "2026-03-30T15:57:09Z",
+    "durationMs": 839000,
+    "chars": 1,
+    "jointWith": []
+  },
+  "biggestCode": [
+    {
+      "repo": "sindresorhus/ky",
+      "number": 874,
+      "title": "Improve `Retry-After` handling",
+      "url": "https://github.com/sindresorhus/ky/pull/874",
+      "author": "sindresorhus",
+      "additions": 1326,
+      "deletions": 173,
+      "changedFiles": 9,
+      "createdAt": "2026-07-06T22:16:13Z",
+      "mergedAt": "2026-07-06T22:20:39Z",
+      "durationMs": 266000,
+      "codeAdditions": 1316,
+      "codeDeletions": 165,
+      "codeLines": 1481,
+      "codeFiles": 8
+    },
+    {
+      "repo": "sindresorhus/ky",
+      "number": 834,
+      "title": "Treat hook errors as fatal outside retry handling",
+      "url": "https://github.com/sindresorhus/ky/pull/834",
+      "author": "sindresorhus",
+      "additions": 1206,
+      "deletions": 199,
+      "changedFiles": 8,
+      "createdAt": "2026-03-03T08:06:18Z",
+      "mergedAt": "2026-03-03T10:23:24Z",
+      "durationMs": 8226000,
+      "codeAdditions": 1196,
+      "codeDeletions": 189,
+      "codeLines": 1385,
+      "codeFiles": 7
+    },
+    {
+      "repo": "sindresorhus/ky",
+      "number": 829,
+      "title": "Make `beforeError` hook receive all errors",
+      "url": "https://github.com/sindresorhus/ky/pull/829",
+      "author": "sindresorhus",
+      "additions": 825,
+      "deletions": 86,
+      "changedFiles": 12,
+      "createdAt": "2026-02-23T07:30:36Z",
+      "mergedAt": "2026-02-27T10:05:07Z",
+      "durationMs": 354871000,
+      "codeAdditions": 784,
+      "codeDeletions": 67,
+      "codeLines": 851,
+      "codeFiles": 11
+    },
+    {
+      "repo": "sindresorhus/ky",
+      "number": 823,
+      "title": "Add `data` property to `HTTPError` with pre-parsed response body",
+      "url": "https://github.com/sindresorhus/ky/pull/823",
+      "author": "sindresorhus",
+      "additions": 765,
+      "deletions": 47,
+      "changedFiles": 6,
+      "createdAt": "2026-02-16T10:36:58Z",
+      "mergedAt": "2026-02-20T20:43:57Z",
+      "durationMs": 382019000,
+      "codeAdditions": 738,
+      "codeDeletions": 23,
+      "codeLines": 761,
+      "codeFiles": 5
+    }
+  ],
+  "longest": {
+    "repo": "sindresorhus/ky",
+    "number": 867,
+    "title": "Fix `extend()` dropping numeric `retry` limit when merging with an object",
+    "url": "https://github.com/sindresorhus/ky/pull/867",
+    "author": "chatman-media",
+    "additions": 47,
+    "deletions": 2,
+    "changedFiles": 2,
+    "createdAt": "2026-06-10T20:24:28Z",
+    "mergedAt": "2026-07-06T13:00:20Z",
+    "durationMs": 2219752000
+  },
+  "shortest": {
+    "repo": "sindresorhus/ky",
+    "number": 835,
+    "title": "Add `request` and `options` to `beforeError` hook state",
+    "url": "https://github.com/sindresorhus/ky/pull/835",
+    "author": "sindresorhus",
+    "additions": 151,
+    "deletions": 13,
+    "changedFiles": 4,
+    "createdAt": "2026-03-03T14:04:15Z",
+    "mergedAt": "2026-03-03T14:08:19Z",
+    "durationMs": 244000
+  },
+  "topAuthors": [
+    {
+      "login": "sindresorhus",
+      "count": 24
+    },
+    {
+      "login": "Vegapunk-debug",
+      "count": 2
+    },
+    {
+      "login": "atharvasingh7007",
+      "count": 1
+    },
+    {
+      "login": "ayushshukla1807",
+      "count": 1
+    },
+    {
+      "login": "chatman-media",
+      "count": 1
+    }
+  ],
+  "reviews": {
+    "total": 7,
+    "botComments": 0,
+    "prsWithComments": 5,
+    "avgPerPr": 0.21875,
+    "topReviewers": [
+      {
+        "login": "sholladay",
+        "count": 14
+      },
+      {
+        "login": "biesbjerg",
+        "count": 1
+      },
+      {
+        "login": "mocpow-gYmgah-qykpy0",
+        "count": 1
+      },
+      {
+        "login": "sindresorhus",
+        "count": 1
+      }
+    ],
+    "topCommenters": [
+      {
+        "login": "sholladay",
+        "count": 5
+      },
+      {
+        "login": "biesbjerg",
+        "count": 1
+      },
+      {
+        "login": "sindresorhus",
+        "count": 1
+      }
+    ],
+    "buddies": [
+      {
+        "reviewer": "sholladay",
+        "author": "sindresorhus",
+        "count": 13
+      },
+      {
+        "reviewer": "biesbjerg",
+        "author": "sindresorhus",
+        "count": 1
+      },
+      {
+        "reviewer": "mocpow-gYmgah-qykpy0",
+        "author": "sindresorhus",
+        "count": 1
+      }
+    ],
+    "mostDiscussed": [
+      {
+        "repo": "sindresorhus/ky",
+        "number": 828,
+        "title": "Return `undefined` instead of empty string from `.json()` on empty responses",
+        "url": "https://github.com/sindresorhus/ky/pull/828",
+        "author": "sindresorhus",
+        "additions": 48,
+        "deletions": 9,
+        "changedFiles": 4,
+        "createdAt": "2026-02-22T17:47:53Z",
+        "mergedAt": "2026-02-23T20:54:50Z",
+        "durationMs": 97617000,
+        "comments": 2
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "number": 858,
+        "title": "Improve compatibility with custom `fetch` implementations",
+        "url": "https://github.com/sindresorhus/ky/pull/858",
+        "author": "sindresorhus",
+        "additions": 205,
+        "deletions": 46,
+        "changedFiles": 2,
+        "createdAt": "2026-04-12T22:42:50Z",
+        "mergedAt": "2026-04-14T12:21:05Z",
+        "durationMs": 135495000,
+        "comments": 2
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "number": 825,
+        "title": "Fix timeout to apply to total operation including retries",
+        "url": "https://github.com/sindresorhus/ky/pull/825",
+        "author": "sindresorhus",
+        "additions": 424,
+        "deletions": 62,
+        "changedFiles": 4,
+        "createdAt": "2026-02-20T23:07:56Z",
+        "mergedAt": "2026-02-21T19:26:29Z",
+        "durationMs": 73113000,
+        "comments": 1
+      }
+    ],
+    "flawless": [
+      {
+        "login": "sindresorhus",
+        "count": 10,
+        "of": 24
+      },
+      {
+        "login": "constantly-dev",
+        "count": 1,
+        "of": 1
+      }
+    ],
+    "flawlessTotal": 11
+  },
+  "tickets": {
+    "prefix": null,
+    "distinct": 0,
+    "prsWithTicket": 0,
+    "top": []
+  },
+  "titleWords": [
+    {
+      "word": "hook",
+      "count": 9
+    },
+    {
+      "word": "request",
+      "count": 6
+    },
+    {
+      "word": "response",
+      "count": 6
+    },
+    {
+      "word": "retry",
+      "count": 6
+    },
+    {
+      "word": "empty",
+      "count": 4
+    },
+    {
+      "word": "errors",
+      "count": 4
+    },
+    {
+      "word": "improve",
+      "count": 4
+    },
+    {
+      "word": "option",
+      "count": 4
+    },
+    {
+      "word": "beforeerror",
+      "count": 3
+    },
+    {
+      "word": "docs",
+      "count": 3
+    },
+    {
+      "word": "json",
+      "count": 3
+    },
+    {
+      "word": "timeout",
+      "count": 3
+    },
+    {
+      "word": "typo",
+      "count": 3
+    },
+    {
+      "word": "after",
+      "count": 2
+    },
+    {
+      "word": "bodies",
+      "count": 2
+    },
+    {
+      "word": "correct",
+      "count": 2
+    },
+    {
+      "word": "extend",
+      "count": 2
+    },
+    {
+      "word": "handling",
+      "count": 2
+    },
+    {
+      "word": "httperror",
+      "count": 2
+    },
+    {
+      "word": "ignore",
+      "count": 2
+    },
+    {
+      "word": "init",
+      "count": 2
+    },
+    {
+      "word": "object",
+      "count": 2
+    },
+    {
+      "word": "parsejson",
+      "count": 2
+    },
+    {
+      "word": "returned",
+      "count": 2
+    },
+    {
+      "word": "schema",
+      "count": 2
+    },
+    {
+      "word": "state",
+      "count": 2
+    },
+    {
+      "word": "throw",
+      "count": 2
+    },
+    {
+      "word": "validation",
+      "count": 2
+    },
+    {
+      "word": "allow",
+      "count": 1
+    },
+    {
+      "word": "apply",
+      "count": 1
+    },
+    {
+      "word": "around",
+      "count": 1
+    },
+    {
+      "word": "backtick",
+      "count": 1
+    },
+    {
+      "word": "beforerequest",
+      "count": 1
+    },
+    {
+      "word": "being",
+      "count": 1
+    },
+    {
+      "word": "body",
+      "count": 1
+    },
+    {
+      "word": "callbacks",
+      "count": 1
+    },
+    {
+      "word": "caller",
+      "count": 1
+    },
+    {
+      "word": "class",
+      "count": 1
+    },
+    {
+      "word": "compatibility",
+      "count": 1
+    },
+    {
+      "word": "consistency",
+      "count": 1
+    }
+  ],
+  "files": {
+    "distinctFiles": 33,
+    "topByEdits": [
+      {
+        "repo": "sindresorhus/ky",
+        "path": "readme.md",
+        "count": 24
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "source/core/Ky.ts",
+        "count": 24
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/hooks.ts",
+        "count": 15
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/main.ts",
+        "count": 14
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "source/types/options.ts",
+        "count": 12
+      }
+    ],
+    "topByLines": [
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/hooks.ts",
+        "additions": 2758,
+        "deletions": 131,
+        "lines": 2889,
+        "edits": 15
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/retry.ts",
+        "additions": 1587,
+        "deletions": 258,
+        "lines": 1845,
+        "edits": 8
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/main.ts",
+        "additions": 1570,
+        "deletions": 106,
+        "lines": 1676,
+        "edits": 14
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "source/core/Ky.ts",
+        "additions": 958,
+        "deletions": 421,
+        "lines": 1379,
+        "edits": 24
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/http-error.ts",
+        "additions": 573,
+        "deletions": 19,
+        "lines": 592,
+        "edits": 7
+      }
+    ],
+    "topCodeByLines": [
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/hooks.ts",
+        "additions": 2758,
+        "deletions": 131,
+        "lines": 2889,
+        "edits": 15
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/retry.ts",
+        "additions": 1587,
+        "deletions": 258,
+        "lines": 1845,
+        "edits": 8
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/main.ts",
+        "additions": 1570,
+        "deletions": 106,
+        "lines": 1676,
+        "edits": 14
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "source/core/Ky.ts",
+        "additions": 958,
+        "deletions": 421,
+        "lines": 1379,
+        "edits": 24
+      },
+      {
+        "repo": "sindresorhus/ky",
+        "path": "test/http-error.ts",
+        "additions": 573,
+        "deletions": 19,
+        "lines": 592,
+        "edits": 7
+      }
+    ]
+  },
+  "newcomers": null,
+  "bots": {
+    "prs": 0,
+    "top": [],
+    "reviewComments": 0
+  }
+}
