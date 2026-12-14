@@ -69,6 +69,36 @@ test('counts UTC creation-year merges into the default branch without requesting
   }
 });
 
+test('cohort searches quote punctuated default branches and verify the literal returned base', async () => {
+  const repo = { ...publicRepo, defaultBranch: 'release+stable' };
+  const client = (baseRefName = repo.defaultBranch) => ({
+    graphql: async (query, { q }) => {
+      assert.match(q, / is:merged base:"release\+stable" created:/);
+      if (query.includes('first: 0')) return { repository: graphRepo, search: { issueCount: 1 } };
+      return january(q) ? search([prNode(1, { baseRefName })]) : search([]);
+    },
+  });
+  assert.equal(await github.countCohort(client(), repo, 2026), 1);
+  assert.deepEqual((await github.fetchCohort(client(), repo, 2026)).map(({ number }) => number), [1]);
+  await assert.rejects(() => github.fetchCohort(client('release+Stable'), repo, 2026),
+    /GitHub PR did not match the requested base branch/);
+});
+
+test('rejects default branches that cannot safely be sent as one search phrase', async () => {
+  const unexpected = () => assert.fail('invalid branch must not make a request');
+  const client = { graphql: unexpected, rest: unexpected, search: unexpected };
+  for (const defaultBranch of [
+    '', null, 'release"stable', 'release\\stable', 'release stable', 'release\n',
+    'release\u007Fstable', 'release\u0085stable', 'release\u200Bstable', 'release\uD800',
+  ]) {
+    const repo = { ...publicRepo, defaultBranch };
+    const unsupported = /Unsupported GitHub default branch for search/;
+    await assert.rejects(() => github.countCohort(client, repo, 2026), unsupported);
+    await assert.rejects(() => github.fetchCohort(client, repo, 2026), unsupported);
+    await assert.rejects(() => github.fetchVeterans(client, [repo], 2026, ['Alice']), unsupported);
+  }
+});
+
 test('splits over-cap monthly windows and paginates every PR in each half', async () => {
   assert.equal(typeof github.fetchCohort, 'function');
   const windows = new Set();
@@ -165,7 +195,7 @@ test('rejects wrong-repo, nonpublic, wrong-PR or looping follow-up pages', async
 async function assertVeteranPace() {
   assert.equal(typeof github.fetchVeterans, 'function');
   const other = { ...publicRepo, fullName: 'Owner/second' };
-  const third = { ...publicRepo, fullName: 'Owner/third', defaultBranch: 'main' };
+  const third = { ...publicRepo, fullName: 'Owner/third', defaultBranch: 'release+stable' };
   const searches = [];
   let time = 30_000;
   const waits = [];
@@ -179,14 +209,14 @@ async function assertVeteranPace() {
       assert.deepEqual(variables, { owner: 'Owner', name: 'third', number: 1 });
       const identity = { ...graphRepo, nameWithOwner: third.fullName };
       return json({ data: { repository: { ...identity, pullRequest: prNode(1, {
-        repository: identity, baseRefName: 'main', createdAt: '2025-12-31T23:59:59Z', author: { login: 'Alice' },
+        repository: identity, baseRefName: third.defaultBranch, createdAt: '2025-12-31T23:59:59Z', author: { login: 'Alice' },
       }) } } });
     }
     if (url.pathname === '/search/issues') {
       assert.equal(url.searchParams.get('per_page'), '1');
       const q = url.searchParams.get('q');
       searches.push(q);
-      const items = q.includes('author:Alice') && q.includes('base:main')
+      const items = q.includes('author:Alice') && q.includes(' base:"release+stable" ')
         ? [{ number: 1, repository_url: `https://api.github.com/repos/${third.fullName}` }] : [];
       return json({ total_count: items.length, incomplete_results: false, items });
     }
@@ -198,7 +228,7 @@ async function assertVeteranPace() {
   assert.equal(searches.length, 4);
   assert.deepEqual(waits, [2100, 2100, 2100]);
   assert.match(searches[0], /is:pr is:merged author:Alice created:<2026-01-01 base:release\/v1\.2 repo:Owner\/project\.js repo:Owner\/second/);
-  assert.match(searches[1], /base:main repo:Owner\/third/);
+  assert.match(searches[1], /base:"release\+stable" repo:Owner\/third$/);
   assert.equal(await github.fetchVeterans(client, [publicRepo], 2026, Array.from({ length: 151 }, (_, i) => `user-${i}`)), null);
   assert.equal(searches.length, 4);
 }
@@ -219,7 +249,8 @@ test('does not report definite newcomers from incomplete or unverified veteran s
     }, [publicRepo], 2026, ['Alice']), ApiError);
   }
   for (const [identity, node] of [[{ ...graphRepo, visibility: 'PRIVATE' }, old],
-    [graphRepo, { ...old, repository: { ...graphRepo, nameWithOwner: 'Other/project.js' } }]]) {
+    [graphRepo, { ...old, repository: { ...graphRepo, nameWithOwner: 'Other/project.js' } }],
+    [graphRepo, { ...old, baseRefName: 'release/v1.3' }]]) {
     await assert.rejects(() => github.fetchVeterans({
       rest: async () => restRepo,
       search: async () => ({ total_count: 1, items: [item], incomplete_results: false }),

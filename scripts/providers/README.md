@@ -21,7 +21,12 @@ Use one `createClient()` per wrap so all calls share that wrap's request budget.
 
 Cohort and veteran lookups require resolved, public repository objects. The
 provider checks the identity and visibility of repository data before using it
-and refuses default branches that cannot safely be used as search qualifiers.
+and checks returned PRs against the exact default branch. Simple names use an
+unquoted `base:` qualifier; other safe names are quoted (e.g.
+`base:"release+stable"`). Names containing a double quote are unsupported
+even if valid Git refs: the provider does not attempt to escape them in search
+syntax. Backslashes, whitespace, and control characters are also rejected
+before searching.
 
 ## Cohort and data shape
 

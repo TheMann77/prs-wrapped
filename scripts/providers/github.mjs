@@ -256,7 +256,7 @@ export const avatarUrl = (login) => `${profileUrl(login)}.png?size=240`;
 export const profileUrl = (login) => `https://github.com/${encodeURIComponent(login)}`;
 
 const REPO_REF = /^([a-z0-9-]+)\/([a-z0-9._-]+)$/i;
-const SEARCH_BRANCH = /^[a-z0-9_][a-z0-9._/-]*$/i;
+const PLAIN_SEARCH_BRANCH = /^[a-z0-9_][a-z0-9._/-]*$/i;
 const SEARCH_LOGIN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
 const positiveInt = (value) => Number.isSafeInteger(value) && value > 0;
 const sameRepo = (a, b) => typeof a === 'string' && a.toLowerCase() === b.toLowerCase();
@@ -289,15 +289,18 @@ export async function resolveRepo(client, ref) {
   };
 }
 
+function baseSearchQualifier(branch) {
+  if (typeof branch !== 'string' || !branch || /["\\\p{White_Space}\p{Cc}\p{Cf}\p{Cs}]/u.test(branch)) {
+    throw new ApiError(0, 'Unsupported GitHub default branch for search');
+  }
+  return PLAIN_SEARCH_BRANCH.test(branch) ? `base:${branch}` : `base:"${branch}"`;
+}
+
 function publicRepo(repo) {
   if (repo?.public !== true) throw new ApiError(0, 'GitHub repository is not verified public');
   const { owner, repoName } = repoRef(repo.fullName);
   const branch = repo.defaultBranch;
-  // Fail closed on branch names that cannot safely be used as a single search qualifier.
-  if (typeof branch !== 'string' || SEARCH_BRANCH.exec(branch)?.[0] !== branch) {
-    throw new ApiError(0, 'Unsupported GitHub default branch for search');
-  }
-  return { fullName: repo.fullName, branch, owner, name: repoName };
+  return { fullName: repo.fullName, branch, baseQualifier: baseSearchQualifier(branch), owner, name: repoName };
 }
 
 function cohortYear(year) {
@@ -334,8 +337,8 @@ function verifyPublicRepository(metadata, fullName) {
   }
 }
 
-const searchQuery = ({ fullName, branch }, { from, to }) =>
-  `repo:${fullName} is:pr is:merged base:${branch} created:${from}..${to} sort:created-asc`;
+const searchQuery = ({ fullName, baseQualifier }, { from, to }) =>
+  `repo:${fullName} is:pr is:merged ${baseQualifier} created:${from}..${to} sort:created-asc`;
 
 function issueCount(search) {
   const count = search?.issueCount;
@@ -488,8 +491,8 @@ export async function fetchVeterans(client, repos, year, logins, { max = 150 } =
   if (distinct.size > Math.min(max, 150)) return null;
   if (!distinct.size || !byBranch.size) return [];
 
-  const groups = [...byBranch].map(([branch, rs]) => ({
-    branch,
+  const groups = [...byBranch.values()].map((rs) => ({
+    baseQualifier: rs[0].baseQualifier,
     qualifiers: rs.map((repo) => `repo:${repo.fullName}`).join(' '),
     byUrl: new Map(rs.map((repo) => [`${API}/repos/${repoRef(repo.fullName).path}`.toLowerCase(), repo])),
   }));
@@ -505,8 +508,8 @@ export async function fetchVeterans(client, repos, year, logins, { max = 150 } =
   await checkSources();
   const veterans = [];
   for (const [key, login] of distinct) {
-    for (const { branch, qualifiers, byUrl } of groups) {
-      const q = `is:pr is:merged author:${login} created:<${y}-01-01 base:${branch} ${qualifiers}`;
+    for (const { baseQualifier, qualifiers, byUrl } of groups) {
+      const q = `is:pr is:merged author:${login} created:<${y}-01-01 ${baseQualifier} ${qualifiers}`;
       // REST exposes incomplete_results even on a successful search with no hits.
       const { total_count: total, incomplete_results: incomplete, items } =
         await client.search(`/search/issues?per_page=1&q=${encodeURIComponent(q)}`);
