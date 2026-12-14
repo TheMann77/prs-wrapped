@@ -276,6 +276,29 @@ test('the example wrap pauses playback and motion, resumes, and loops by default
       }
     });
 
+    await t.test('bot totals align when only one card label wraps', async () => {
+      await startPreview('robots', '&still');
+      const measurements = await inPreview((doc) => {
+        const frame = doc.defaultView.frameElement;
+        const cards = [...doc.querySelectorAll('[data-id="robots"] .card')];
+        try {
+          return [260, 280, 300, 320, 360, 400].map((width) => {
+            frame.style.width = width + 'px';
+            const viewport = frame.clientWidth;
+            const labels = cards.map((card) => card.querySelector('.label').offsetHeight);
+            const tops = cards.map((card) => card.querySelector('.mid').getBoundingClientRect().top);
+            return { viewport, labels, tops };
+          });
+        } finally {
+          frame.style.removeProperty('width');
+        }
+      });
+      assert.ok(measurements.some(({ labels: [left, right] }) => left < right), 'the comments label should wrap by itself at a narrow width');
+      for (const { viewport, tops: [left, right] } of measurements) {
+        assert.ok(Math.abs(left - right) < 1, `bot totals should align at ${viewport}px: ${left}, ${right}`);
+      }
+    });
+
     await t.test('typewriting freezes both partial text and the final caret hold', async () => {
       await startPreview('file-lines');
       const typed = () => inPreview((doc) => doc.querySelector('[data-type] .typed')?.textContent);

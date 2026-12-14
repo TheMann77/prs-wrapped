@@ -376,6 +376,8 @@ a.row:hover .name { text-decoration: underline; }
 .versus-metric { grid-column: 1 / -1; color: var(--c1); font-size: 12px; font-weight: 600; text-align: center; }
 .versus.three .card { display: grid; place-items: center; min-width: 0; padding: 6px 4px; }
 .versus.three .versus-value { font-size: clamp(16px, 4.6vw, 24px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bot-stats { width: 100%; }
+.bot-stats .card { display: flex; flex-direction: column; justify-content: space-between; }
 @media (max-width: 360px) {
   .slide.comparison { padding-inline: 16px; gap: 8px; }
   .embed .slide.comparison { padding-block: 72px 22px; }

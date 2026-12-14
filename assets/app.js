@@ -540,7 +540,7 @@ const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
       <div class="kicker rise">Beep boop</div>
       <div class="pop" ${d(0.2, 'font-size:96px')}><span class="float" style="display:inline-block">🤖</span></div>
       <h2 class="h2 rise" ${d(0.4)}>The robots pulled their weight too</h2>
-      <div class="versus" style="width:100%">
+      <div class="versus bot-stats">
         <div class="card slide-l" ${d(0.6)}><div class="label">Bot PRs</div><div class="mid">${count(D.bots.prs, 600)}</div></div>
         <div class="card slide-r" ${d(0.8)}><div class="label">Bot comments</div><div class="mid">${count(D.bots.reviewComments, 800)}</div></div>
       </div>
