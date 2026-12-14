@@ -14,7 +14,7 @@ It's a zero-build static site: plain HTML, CSS and JS. The stats are fetched onc
 | Pause | Hold anywhere · `Space` · ⏸ button |
 | Pick a year | `?year=2026` (the intro shows buttons once more than one year exists) |
 
-In the example wrap, **Pause preview** freezes both slide progress and the current slide's effects. **Resume preview** picks up where they left off.
+In the example wrap, **Pause preview** freezes both slide progress and the current slide's effects. **Resume preview** picks up where they left off. Theme colors change immediately when switching slides in the preview.
 
 QA helpers: `?slide=<id>` jumps to a slide, `&pause` starts paused, and `&still` turns off animations (handy for screenshots).
 

@@ -209,6 +209,25 @@ test('the example wrap pauses playback and motion, resumes, and loops by default
       return el && Number(el.textContent.replaceAll(',', ''));
     });
 
+    await t.test('preview theme colors change on navigation, not on pause or resume', async () => {
+      await startPreview('intro');
+      const { initial, navigated, paused, resumed } = await inPreview((doc) => {
+        const colors = () => [...doc.querySelectorAll('.backdrop, .player, .blob')]
+          .map((el) => doc.defaultView.getComputedStyle(el).backgroundColor);
+        const initial = colors();
+        doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+        const navigated = colors();
+        const button = doc.querySelector('#preview-pause');
+        button.click();
+        const paused = colors();
+        button.click();
+        return { initial, navigated, paused, resumed: colors() };
+      });
+      assert.deepEqual(paused, navigated, 'pausing must not jump to the final theme colors');
+      assert.deepEqual(resumed, navigated, 'resuming must not change the theme colors');
+      assert.ok(navigated.every((color, i) => color !== initial[i]), 'navigation must apply the new colors immediately');
+    });
+
     await t.test('an active count-up freezes and finishes on its remaining time', async () => {
       await startPreview('prs');
       const target = await inPreview((doc) => Number(doc.querySelector('[data-count]').dataset.count));

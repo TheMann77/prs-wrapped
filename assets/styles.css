@@ -166,7 +166,7 @@ a { color: inherit; }
   cursor: pointer;
 }
 .preview-pause:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.embed :is(.player.paused, .paused .blob, .backdrop:has(~ .player.paused)) { transition: none; }
+.embed :is(.backdrop, .player, .blob) { transition: none; }
 @media (prefers-reduced-motion: no-preference) {
   .embed:not(.still) .paused :is(.blob, .slide, .slide *),
   .embed:not(.still) .paused .slide *::before,
