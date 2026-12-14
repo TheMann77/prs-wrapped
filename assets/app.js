@@ -713,6 +713,7 @@ async function main() {
   const player = document.getElementById('player');
   const progress = document.getElementById('progress');
   const pauseBtn = document.getElementById('pause-btn');
+  const previewPauseBtn = document.getElementById('preview-pause');
   const hint = document.getElementById('hint');
   const embed = query.has('embed');
 
@@ -749,6 +750,7 @@ async function main() {
   let remaining = 0;
   let startedAt = 0;
   let paused = false;
+  let previewPaused = false;
   let current = null;
 
   function applyTheme(name) {
@@ -760,20 +762,24 @@ async function main() {
     clearTimeout(timer);
     remaining = Math.max(0, ms);
     startedAt = performance.now();
-    if (Number.isFinite(remaining)) {
+    if (!paused && Number.isFinite(remaining)) {
       timer = setTimeout(() => go(embed && index === slides.length - 1 ? 0 : index + 1), remaining);
     }
+  }
+
+  function renderPauseState() {
+    player.classList.toggle('paused', paused);
+    pauseBtn.textContent = paused ? '▶' : '❚❚';
+    pauseBtn.setAttribute('aria-label', paused ? 'Play' : 'Pause');
   }
 
   function setPaused(p) {
     if (p === paused) return;
     paused = p;
-    player.classList.toggle('paused', p);
-    pauseBtn.textContent = p ? '▶' : '❚❚';
-    pauseBtn.setAttribute('aria-label', p ? 'Play' : 'Pause');
+    renderPauseState();
     if (p) {
       clearTimeout(timer);
-      remaining -= performance.now() - startedAt;
+      remaining = Math.max(0, remaining - (performance.now() - startedAt));
     } else {
       schedule(remaining);
     }
@@ -815,17 +821,31 @@ async function main() {
     if (slide.confetti) confetti(current);
     hint.style.opacity = i > 0 ? 0 : '';
 
-    paused = false;
-    player.classList.remove('paused');
-    pauseBtn.textContent = '❚❚';
-    pauseBtn.setAttribute('aria-label', 'Pause');
+    paused = previewPaused;
+    renderPauseState();
     schedule(dur);
   }
 
-  // Tap left third = back, elsewhere = forward, hold = pause.
   let downAt = 0;
   let holdTimer = null;
   let held = false;
+
+  function togglePreviewPause() {
+    previewPaused = !previewPaused;
+    previewPauseBtn.textContent = previewPaused ? 'Resume preview' : 'Pause preview';
+    setPaused(previewPaused || held);
+  }
+
+  function endHold() {
+    clearTimeout(holdTimer);
+    if (!held) return false;
+    held = false;
+    downAt = 0;
+    setPaused(previewPaused);
+    return true;
+  }
+
+  // Tap left third = back, elsewhere = forward, hold = pause.
   player.addEventListener('pointerdown', (e) => {
     if (e.target.closest('a, button, .size-ties')) return;
     downAt = performance.now();
@@ -833,16 +853,15 @@ async function main() {
     holdTimer = setTimeout(() => { held = true; setPaused(true); }, HOLD_MS);
   });
   player.addEventListener('pointerup', (e) => {
-    clearTimeout(holdTimer);
-    if (e.target.closest('a, button, .size-ties')) return;
-    if (held) { setPaused(false); return; }
-    if (!downAt) return;
+    if (endHold() || !downAt || e.target.closest('a, button, .size-ties')) return;
     downAt = 0;
     const rect = player.getBoundingClientRect();
     if (e.clientX - rect.left < rect.width * 0.3) go(index - 1);
     else go(index + 1);
   });
-  player.addEventListener('pointerleave', () => { clearTimeout(holdTimer); if (held) { held = false; setPaused(false); } downAt = 0; });
+  const cancelPointer = () => { endHold(); downAt = 0; };
+  player.addEventListener('pointerleave', cancelPointer);
+  player.addEventListener('pointercancel', cancelPointer);
   player.addEventListener('contextmenu', (e) => e.preventDefault());
 
   player.addEventListener('click', async (e) => {
@@ -860,6 +879,7 @@ async function main() {
     }
   });
   pauseBtn.addEventListener('click', () => setPaused(!paused));
+  previewPauseBtn.addEventListener('click', togglePreviewPause);
   player.addEventListener('error', (e) => {
     if (e.target.matches?.('img.avatar')) e.target.style.visibility = 'hidden';
   }, true);
@@ -867,14 +887,22 @@ async function main() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') go(index + 1);
     else if (e.key === 'ArrowLeft') go(index - 1);
-    else if (e.key === ' ') { e.preventDefault(); setPaused(!paused); }
+    else if (e.key === ' ' && e.target !== previewPauseBtn) {
+      e.preventDefault();
+      if (embed) togglePreviewPause();
+      else setPaused(!paused);
+    }
     else if (e.key === 'Home') go(0);
   });
   if (!embed) document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 
   const startAt = Math.max(0, slides.findIndex((s) => s.id === query.get('slide')));
   go(startAt);
-  if (query.has('pause')) setPaused(true);
+  if (query.has('pause')) {
+    if (embed) togglePreviewPause();
+    else setPaused(true);
+  }
+  previewPauseBtn.hidden = !embed;
 }
 
 if (typeof document !== 'undefined') main();

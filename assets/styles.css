@@ -151,6 +151,23 @@ a { color: inherit; }
   pointer-events: none;
 }
 .embed .chrome, .embed .hint { display: none; }
+.preview-pause {
+  position: absolute;
+  top: 22px;
+  right: 12px;
+  z-index: 5;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, .4);
+  border-radius: 999px;
+  background: #171721;
+  color: #fff;
+  font: 600 13px var(--display);
+  cursor: pointer;
+}
+.preview-pause:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.embed .paused :is(.blob, .float, .spin, .wobble, .caret, .bubble, .duo .link),
+.embed .paused .duo .link::after { animation-play-state: paused; }
 
 /* ---------- stage & slides ---------- */
 .stage { position: absolute; inset: 0; z-index: 2; }
@@ -354,7 +371,7 @@ a.row:hover .name { text-decoration: underline; }
 .versus.three .versus-value { font-size: clamp(16px, 4.6vw, 24px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 360px) {
   .slide.comparison { padding-inline: 16px; gap: 8px; }
-  .embed .slide.comparison { padding-block: 36px 22px; }
+  .embed .slide.comparison { padding-block: 72px 22px; }
 }
 
 /* ---------- buddies ---------- */
