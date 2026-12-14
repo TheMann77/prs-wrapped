@@ -85,6 +85,7 @@ test('code stories compare repo as well as PR number or file path', () => {
   const file = { repo: repos[0], path: 'src/same.js', lines: 4, edits: 1 };
   const data = wrap({
     biggest: pr,
+    smallest: { ...pr, number: 10, chars: 1 },
     biggestCode: [{ ...pr, repo: repos[1], codeLines: 5 }],
     files: { topByLines: [file], topCodeByLines: [{ ...file, repo: repos[1] }] },
   });
@@ -96,7 +97,7 @@ test('code stories compare repo as well as PR number or file path', () => {
   assert.equal(find(data, 'file-code'), undefined);
 });
 
-test('the code winner still appears when it is different from all unresolved overall line leaders', () => {
+test('the code winner appears when an unresolved overall tie hides the size slide', () => {
   const second = { ...pr, repo: repos[1], title: 'Second line leader' };
   const code = { ...pr, repo: repos[2], title: 'Independent code winner', codeLines: 5 };
   const data = wrap({
@@ -106,8 +107,19 @@ test('the code winner still appears when it is different from all unresolved ove
   assert.match(find(data, 'size-code')?.render() ?? '', /Independent code winner/);
   for (const overall of [pr, second]) {
     data.biggestCode[0] = { ...code, repo: overall.repo, number: overall.number };
-    assert.equal(find(data, 'size-code'), undefined);
+    assert.match(find(data, 'size-code')?.render() ?? '', /Independent code winner/);
   }
+});
+
+test('the code winner is not deduplicated against a joint overall winner when smallest is null', () => {
+  const second = { ...pr, repo: repos[1], title: 'Known code winner' };
+  const data = wrap({
+    biggest: { ...pr, chars: 100, tiedWith: 1, jointWith: [second] },
+    biggestCode: [{ ...second, codeAdditions: 5, codeDeletions: 0, codeLines: 5, codeFiles: 1 }],
+    smallest: null,
+  });
+  assert.equal(find(data, 'size'), undefined);
+  assert.match(find(data, 'size-code')?.render() ?? '', /Known code winner/);
 });
 
 test('measured biggest ties name every joint winner and do not repeat one as the code winner', () => {

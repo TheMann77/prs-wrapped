@@ -147,16 +147,16 @@ function splitPath(path) {
 const hasPrs = (D) => finite(D.totals?.prs) > 0;
 const hasBusyDay = (D) => typeof D.busiestDays?.team?.date === 'string'
   && Number.isFinite(Date.parse(`${D.busiestDays.team.date}T12:00:00Z`));
-const hasBiggest = (D) => D.biggest && !D.biggest.tieUnresolved;
+const showSize = ({ biggest, smallest }) => biggest && !biggest.tieUnresolved && Number.isFinite(smallest?.chars);
 const samePr = (a, b) => a.repo === b.repo && a.number === b.number;
 const sameFile = (a, b) => a.repo === b.repo && a.path === b.path;
 
-function showCodeWinner({ biggest, biggestCode }) {
-  const top = biggestCode?.[0];
-  if (!biggest || !top) return false;
-  const peers = biggest.jointWith ?? [];
-  const overall = biggest.tieUnresolved ? peers : [biggest, ...peers];
-  return overall.length > 0 && !overall.some((pr) => samePr(pr, top));
+function showCodeWinner(D) {
+  const top = D.biggestCode?.[0];
+  if (!top) return false;
+  if (!showSize(D)) return true;
+  const { biggest } = D;
+  return ![biggest, ...(biggest.jointWith ?? [])].some((pr) => samePr(pr, top));
 }
 
 const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
@@ -211,7 +211,7 @@ const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
     },
   },
   {
-    id: 'size', theme: 'orange', duration: 11000, when: (D) => hasBiggest(D) && Number.isFinite(D.smallest?.chars),
+    id: 'size', theme: 'orange', duration: 11000, when: showSize,
     render: (D) => {
       const joint = D.biggest.jointWith;
       const largest = joint?.length ? `<div class="card slide-l" ${d(0.4)}>
