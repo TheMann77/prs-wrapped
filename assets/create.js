@@ -75,7 +75,7 @@ export async function initCreate(root) {
         <li>Choose <strong>Submit new issue</strong> on GitHub. Nothing is submitted from this page.</li>
         <li>A bot comments with your shareable link, usually within 15 minutes. It can take longer when busy.</li>
       </ol>
-      <p class="small fine">Public repositories only. Counts PRs created in the selected year and merged into each repository's default branch. Your request and wrap are public; anyone with the link can see the wrap. Up to 3 requests per person per day.</p>
+      <p class="small fine">Public repositories only. Counts PRs created in the selected year and merged into each repository's default branch. Your request and wrap are public; anyone with the link can see the wrap. Most accounts can submit up to 3 requests per 24 hours.</p>
     </section>
     <aside class="phone" aria-label="Example wrap"><iframe src="?w=demo&amp;embed" title="Example wrap" loading="lazy"></iframe></aside>`;
 

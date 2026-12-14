@@ -153,6 +153,18 @@ test('paginates and counts only preceding requests before attempting any source 
   assert.match(f.messages[0][1], /limit of 3/i);
 });
 
+test('processes the exempt author past the quota without skipping public-repo verification', async () => {
+  const { runRequests } = await load();
+  const author = 51410756;
+  const open = [issue(4, 'Public wrap', 'owner/repo', author), issue(5, 'Private wrap', 'owner/private-scope', author)];
+  const recent = [...[1, 2, 3].map((n) => issue(n, 'Earlier', undefined, author)), ...open];
+  const f = fixture({ open, recent, resolveRepo: (ref) => ref.toLowerCase() === 'owner/repo' ? repo : { ...repo, public: false } });
+  await runRequests(f.options);
+  assert.deepEqual(f.events.filter(([op]) => op === 'store'), [['store', idFor('Public wrap'), 4]]);
+  assert.match(f.messages.find(([n]) => n === 4)?.[1], /Your wrap is ready/);
+  assert.match(f.messages.find(([n]) => n === 5)?.[1], /missing, inaccessible, or not public/i);
+});
+
 test('deduplicates aliases before building a canonical snapshot', async () => {
   const { runRequests } = await load();
   const f = fixture({ open: [issue(1, 'New', 'owner/old\nOWNER/REPO')] });

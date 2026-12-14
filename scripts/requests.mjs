@@ -5,6 +5,7 @@ export const MAX_PRS = 4000;
 export const MIN_PRS = 10;
 export const MIN_HUMAN_PRS = 5;
 
+const CAP_EXEMPT_AUTHOR_ID = 51410756; // @TheMann77
 const DAY = 86_400_000;
 const SECTIONS = new Map([
   ['wrap name', 'name'],
@@ -60,7 +61,7 @@ function sameAuthor(a, b) {
 }
 
 export function capExceeded(issue, allIssues) {
-  if (issue.pull_request) return false;
+  if (issue.pull_request || issue.user?.id === CAP_EXEMPT_AUTHOR_ID) return false;
   const created = Date.parse(issue.created_at);
   let count = 0;
   for (const other of allIssues) {

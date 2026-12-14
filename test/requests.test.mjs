@@ -252,6 +252,14 @@ test('capExceeded prefers stable author IDs, ignores pull requests, and does not
   assert.equal(capExceeded(issueAt(7, recentAt, {}), [1, 2, 3].map((n) => issueAt(n, recentAt, {}))), false);
 });
 
+test('only the exempt GitHub account ID skips the cap, regardless of login', () => {
+  const overCap = (author) => capExceeded(issueAt(4, recentAt, author),
+    [1, 2, 3].map((n) => issueAt(n, recentAt, author)));
+  assert.equal(overCap({ id: 51410756, login: 'RenamedMaintainer' }), false);
+  assert.equal(overCap({ id: 77, login: 'TheMann77' }), true);
+  assert.equal(overCap({ login: 'TheMann77' }), true);
+});
+
 test('reuseDecision distinguishes final, fresh and stale at the UTC and age boundaries', () => {
   const now = new Date('2027-03-01T00:00:00Z');
   assert.equal(reuseDecision({ year: 2026, generatedAt: '2027-01-08T00:00:01Z' }, now), 'final');
