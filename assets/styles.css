@@ -434,12 +434,27 @@ a.row:hover .name { text-decoration: underline; }
 .btn.ghost { background: rgba(255, 255, 255, .14); color: #fff; }
 
 /* ---------- summary ---------- */
+.slide[data-id="summary"] { justify-content: safe center; overflow-y: auto; }
+.slide[data-id="summary"] > * { flex-shrink: 0; }
 .summary { background: linear-gradient(160deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05)); border-radius: 26px; padding: 20px; border: 1px solid rgba(255, 255, 255, .18); }
-.summary .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; margin-top: 12px; }
+.summary-avatars { display: flex; margin-top: 12px; }
+.summary-avatars > span { flex: 0 1 64px; min-width: 0; }
+.summary-avatars > span + span { margin-left: -10px; }
+.summary-avatars .avatar { width: 100%; height: auto; aspect-ratio: 1; }
+.summary .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin-top: 12px; }
+.summary :is(.kicker, .k, .v) { overflow-wrap: anywhere; }
 .summary .k { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); }
-.summary .v { font-size: 19px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary .v { font-size: 19px; font-weight: 800; }
 .summary .grid > :is(:nth-child(4n+1), :nth-child(4n)) .v { color: var(--c1); }
 .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+@media (max-height: 480px) {
+  .slide[data-id="summary"] { padding: 64px 16px 12px; gap: 6px; }
+  .slide[data-id="summary"] > .small { margin: 0; }
+  .summary { padding: 12px; }
+  .summary-avatars, .summary .grid { margin-top: 8px; }
+  .summary .grid { gap: 8px 12px; }
+}
 
 /* A slide entered while paused should be visible without playing its reveal. */
 .slide.skip-entrance:not(.leaving),

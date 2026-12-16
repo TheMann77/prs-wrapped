@@ -543,7 +543,7 @@ const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
       return `<div class="slide">
         <div class="summary pop" ${d(0.1)}>
           <div class="kicker">${esc(D.meta.name)} Wrapped ${esc(D.year)}</div>
-          <div style="display:flex;margin-top:12px">${(D.topAuthors ?? []).slice(0, 5).map((a, i) => `<span style="margin-left:${i ? -10 : 0}px">${avatar(a.login, 'md')}</span>`).join('')}</div>
+          <div class="summary-avatars">${(D.topAuthors ?? []).slice(0, 5).map((a) => `<span>${avatar(a.login, 'md')}</span>`).join('')}</div>
           <div class="grid">
             ${cell('Pull requests', fmt(totals.prs))}
             ${cell('Lines', `+${compact(totals.additions)} / −${compact(totals.deletions)}`)}
@@ -666,6 +666,7 @@ function runCountUps(root, clock) {
 
 /** Shrink a slide's content (via --fit) when it's taller than the screen, e.g. on short phones or laptop windows. */
 function fitSlide(el) {
+  el.style.removeProperty('--fit');
   const typed = [...el.querySelectorAll('[data-type]')];
   typed.forEach((t) => { t.textContent = t.dataset.type; });
   const cs = getComputedStyle(el);
@@ -946,6 +947,9 @@ async function main() {
     else if (e.key === 'Home') go(0);
   });
   if (!embed) document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+  window.addEventListener('resize', () => {
+    if (current?.dataset.id === 'summary') fitSlide(current);
+  });
 
   const startAt = Math.max(0, slides.findIndex((s) => s.id === query.get('slide')));
   if (embed && query.has('pause')) togglePreviewPause();

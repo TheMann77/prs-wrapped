@@ -29,7 +29,7 @@ test('the example wrap pauses playback and motion, resumes, and loops by default
   const server = createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
     const file = pathname === '/' ? '/index.html' : pathname;
-    if (!/^\/(?:index\.html|site\.config\.json|assets\/[\w/-]+\.(?:js|css)|data\/wraps\/demo\.json)$/.test(file)) {
+    if (!/^\/(?:index\.html|site\.config\.json|assets\/[\w/-]+\.(?:js|css)|data\/wraps\/(?:demo|prs-2026-04fe4d90)\.json)$/.test(file)) {
       res.writeHead(404).end();
       return;
     }
@@ -393,6 +393,66 @@ test('the example wrap pauses playback and motion, resumes, and loops by default
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
       await startPreview('file-lines', '&pause');
       await assertStill();
+    });
+
+    const recapOverflow = (doc) => {
+      const { left, right, bottom } = doc.querySelector('#player').getBoundingClientRect();
+      const chrome = doc.querySelector(doc.documentElement.classList.contains('embed') ? '#preview-pause' : '.chrome');
+      const top = chrome.getBoundingClientRect().bottom;
+      const recap = doc.querySelector('[data-id="summary"]');
+      const card = recap.querySelector('.summary').getBoundingClientRect();
+      const inside = (r, l, t, right, bottom) =>
+        r.left >= l - 1 && r.top >= t - 1 && r.right <= right + 1 && r.bottom <= bottom + 1;
+      const failed = [];
+      for (const el of recap.querySelectorAll('.avatar, .grid > div, .actions button, p')) {
+        const r = el.getBoundingClientRect();
+        const label = el.textContent.trim() || 'avatar';
+        if (!inside(r, left, top, right, bottom)) failed.push(`${label} outside the visible player`);
+        if (el.closest('.summary') && !inside(r, card.left, card.top, card.right, card.bottom)) {
+          failed.push(`${label} outside the recap card`);
+        }
+        for (const value of el.querySelectorAll('.k, .v')) {
+          const text = doc.createRange();
+          text.selectNodeContents(value);
+          if (!inside(text.getBoundingClientRect(), r.left, r.top, r.right, r.bottom)) failed.push(`${value.textContent} clipped`);
+        }
+      }
+      return failed;
+    };
+
+    await t.test('the recap keeps its avatars, stats and actions visible on narrow screens and after resize', async () => {
+      const resize = (width, height) =>
+        send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      const base = `http://127.0.0.1:${server.address().port}/`;
+      const openRecap = async (wrap) => {
+        const url = `${base}?w=${wrap}&slide=summary&still&pause`;
+        await send('Page.navigate', { url });
+        await eventually(() => evaluate(`(() => {
+          const recap = document.querySelector('[data-id="summary"]');
+          return location.href === ${JSON.stringify(url)} && recap
+            && recap.getAnimations({ subtree: true }).every((animation) => animation.playState === 'finished');
+        })()`), `could not open ${wrap} recap`);
+      };
+      const overflow = () => evaluate(`(${recapOverflow})(document)`);
+
+      await resize(300, 700);
+      await openRecap('prs-2026-04fe4d90');
+      assert.deepEqual(await overflow(), [], 'PRS recap at 300x700');
+      await resize(568, 320);
+      await eventually(async () => (await overflow()).length === 0, 'PRS recap clipped after resize to 568x320');
+
+      await resize(1200, 900);
+      await openRecap('demo');
+      assert.deepEqual(await overflow(), [], 'demo recap at 1200x900');
+      await resize(667, 375);
+      await eventually(async () => (await overflow()).length === 0, 'demo recap clipped after resize to 667x375');
+
+      await resize(320, 568);
+      await send('Page.navigate', { url: base });
+      await eventually(() => evaluate('!!document.querySelector(".phone iframe")'), 'homepage preview did not load');
+      await startPreview('summary', '&still&pause');
+      assert.deepEqual(await inPreview(recapOverflow), [], 'demo recap in the compact homepage preview');
+      await resize(1200, 900);
     });
 
     await t.test('the standalone recap keeps its normal controls and complete progress', async () => {
