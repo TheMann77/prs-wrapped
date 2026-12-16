@@ -81,6 +81,23 @@ test('unavailable rankings and review data skip their slides without inventing f
   assert.doesNotMatch(find(leads, 'reviewers').render(), /zero-reviewer|zero-commenter/);
 });
 
+test('Review buddies leads straight to Flawless even when a most-discussed PR exists', () => {
+  const data = wrap({
+    totals: { prs: 5 },
+    reviews: {
+      buddies: [{ reviewer: 'vivid', author: pr.author, count: 2 }],
+      mostDiscussed: [{ ...pr, comments: 4 }],
+      flawless: [{ login: pr.author, count: 1, of: 2 }],
+      flawlessTotal: 1,
+    },
+  });
+  const slides = player.createSlideDeck(data);
+  assert.ok(!slides.some((slide) => slide.id === 'debate'));
+  const buddies = slides.findIndex((slide) => slide.id === 'buddies');
+  assert.match(slides[buddies].render(), /Review buddies/);
+  assert.match(slides[buddies + 1].render(), /Reviewed and merged without a single comment/);
+});
+
 test('code stories compare repo as well as PR number or file path', () => {
   const file = { repo: repos[0], path: 'src/same.js', lines: 4, edits: 1 };
   const data = wrap({

@@ -386,20 +386,6 @@ const slidesFor = ({ avatar, board, prCard, prLink, repoLabel }) => [
     },
   },
   {
-    id: 'debate', theme: 'orange', duration: 9000, when: (D) => finite(D.reviews?.mostDiscussed?.[0]?.comments) > 0,
-    render: (D) => {
-      const top = D.reviews.mostDiscussed[0];
-      return `<div class="slide">
-        ${bubbles(34, ['💬', '🤔', '🙃', '🔥', '✅', '❓'])}
-        <div class="kicker rise">The great debate</div>
-        <h2 class="h2 rise" ${d(0.1)}>The most talked-about PR collected</h2>
-        <div class="big pop" ${d(0.3)}>${count(top.comments, 300)}</div>
-        <h2 class="h2 rise" ${d(0.5)}>review comments</h2>
-        ${prCard('Most discussed', top, diffStat(top), 0.8)}
-      </div>`;
-    },
-  },
-  {
     id: 'flawless', theme: 'teal', duration: 10000, when: (D) => hasPrs(D) && D.reviews?.flawless?.length,
     render: (D) => {
       const [top, ...rest] = D.reviews.flawless;
